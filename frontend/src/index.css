@@ -163,8 +163,10 @@
 
   body.farnovix-printing-ticket #farnovix-print-ticket-root {
     display: flex !important;
-    justify-content: center !important;
-    align-items: flex-start !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    gap: 10mm !important;
     width: 100% !important;
     background: #ffffff !important;
   }

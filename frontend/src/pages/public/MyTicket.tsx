@@ -10,8 +10,8 @@ import { openMidtransSnap } from '../../lib/midtrans';
 import { useI18n } from '../../lib/i18n';
 import type { Attendee, EventItem, Transaction } from '../../types';
 import { todayIso } from '../../utils';
-import { downloadTicketImage, printTicket, type TicketExportInput } from '../../utils/ticketExport';
-import { Badge, Button, EmptyState, Input, PageHeader, StatusBadge, Tabs } from '../../components/ui/primitives';
+import { downloadAllTicketImages, downloadTicketImage, printTickets, type TicketCardInput } from '../../utils/ticketExport';
+import { Button, EmptyState, Input, PageHeader, StatusBadge, Tabs } from '../../components/ui/primitives';
 import { Modal } from '../../components/ui/Modal';
 import { QrCode } from '../../components/ui/QrCode';
 import { MyTicketSkeleton } from '../../components/ui/Skeleton';
@@ -38,7 +38,7 @@ export default function MyTicket() {
   const [submittingRefund, setSubmittingRefund] = useState(false);
   const [payingOrderCode, setPayingOrderCode] = useState<string | null>(null);
   const [cancellingOrderCode, setCancellingOrderCode] = useState<string | null>(null);
-  const [downloadingTicket, setDownloadingTicket] = useState(false);
+  const [downloadingTarget, setDownloadingTarget] = useState<number | 'all' | null>(null);
   const [printingTicket, setPrintingTicket] = useState(false);
 
   useEffect(() => {
@@ -200,8 +200,9 @@ export default function MyTicket() {
     // Hanya muat QR e-ticket jika pesanan benar-benar LUNAS (`paid`)
     if (tx.status === 'paid') {
       tickets = attendees.filter((a) => a.orderCode === tx.code);
-      if (apiOnline && tickets.length === 0) {
-        tickets = await api.tickets.byOrder(tx.code).catch(() => []);
+      if (apiOnline && tickets.length < tx.qty) {
+        const fetched = await api.tickets.byOrder(tx.code).catch(() => []);
+        if (fetched.length > 0) tickets = fetched;
       }
     }
     setDetail({ tx, event, tickets });
@@ -219,41 +220,35 @@ export default function MyTicket() {
     }
   };
 
-  const buildTicketExportInput = (): TicketExportInput | null => {
-    if (!detail) return null;
-    return {
+  const buildCardInputs = (): TicketCardInput[] => {
+    if (!detail) return [];
+    const base = {
       tx: detail.tx,
       event: detail.event,
-      tickets: detail.tickets,
       dateFormatted: formatDate(detail.event.startDate),
       orderedAtFormatted: formatDateTime(detail.tx.createdAt),
-      totalFormatted: formatPrice(detail.tx.total),
       labels: {
         paidBadge: tr('Paid', 'Lunas'),
         orderCode: tr('Order code', 'Kode pesanan'),
         ticketTier: tr('Ticket tier', 'Kategori'),
-        quantity: tr('Quantity', 'Jumlah'),
-        ticketsUnit: tr('ticket(s)', 'tiket'),
-        totalPaid: tr('Total paid', 'Total bayar'),
-        method: tr('Method', 'Metode'),
+        attendee: tr('Attendee', 'Pemegang tiket'),
+        ticketNo: tr('Ticket', 'Tiket ke'),
         orderedAt: tr('Ordered at', 'Dibeli'),
-        ticketList: tr('Ticket list', 'Daftar tiket'),
-        validBadge: tr('Valid', 'Belum digunakan'),
-        checkedInBadge: tr('Checked in', 'Sudah digunakan'),
-        footerNote: tr(
-          'Show this E-Ticket QR at the venue entrance  •  Powered by Farnovix',
-          'Tunjukkan QR E-Ticket ini saat check-in di lokasi acara  •  Powered by Farnovix',
-        ),
+        status: tr('Status', 'Status'),
+        valid: tr('Valid', 'Belum digunakan'),
+        checkedIn: tr('Checked in', 'Sudah digunakan'),
       },
     };
+    const list: (Attendee | null)[] = detail.tickets.length > 0 ? detail.tickets : [null];
+    return list.map((ticket, index) => ({ ...base, ticket, index, total: list.length }));
   };
 
-  const handlePrintTicket = async () => {
-    const payload = buildTicketExportInput();
-    if (!payload || printingTicket) return;
+  const handlePrintTickets = async () => {
+    const inputs = buildCardInputs();
+    if (inputs.length === 0 || printingTicket) return;
     setPrintingTicket(true);
     try {
-      await printTicket(payload);
+      await printTickets(inputs);
     } catch {
       notify('error', tr('Failed to prepare ticket for printing.', 'Gagal menyiapkan tiket untuk dicetak.'));
     } finally {
@@ -261,17 +256,36 @@ export default function MyTicket() {
     }
   };
 
-  const handleDownloadTicket = async () => {
-    const payload = buildTicketExportInput();
-    if (!payload || downloadingTicket) return;
-    setDownloadingTicket(true);
+  const handleDownloadOne = async (index: number) => {
+    const input = buildCardInputs()[index];
+    if (!input || downloadingTarget !== null) return;
+    setDownloadingTarget(index);
     try {
-      await downloadTicketImage(payload);
+      await downloadTicketImage(input);
       notify('success', tr('E-ticket image downloaded.', 'Gambar E-ticket berhasil diunduh.'));
     } catch {
       notify('error', tr('Failed to download e-ticket image.', 'Gagal mengunduh gambar E-ticket.'));
     } finally {
-      setDownloadingTicket(false);
+      setDownloadingTarget(null);
+    }
+  };
+
+  const handleDownloadAll = async () => {
+    const inputs = buildCardInputs();
+    if (inputs.length === 0 || downloadingTarget !== null) return;
+    setDownloadingTarget('all');
+    try {
+      await downloadAllTicketImages(inputs);
+      notify(
+        'success',
+        inputs.length > 1
+          ? tr(`${inputs.length} e-ticket images downloaded.`, `${inputs.length} gambar E-ticket berhasil diunduh.`)
+          : tr('E-ticket image downloaded.', 'Gambar E-ticket berhasil diunduh.'),
+      );
+    } catch {
+      notify('error', tr('Failed to download e-ticket images.', 'Gagal mengunduh gambar E-ticket.'));
+    } finally {
+      setDownloadingTarget(null);
     }
   };
 
@@ -497,8 +511,14 @@ export default function MyTicket() {
                   {tr('Request Refund', 'Ajukan Refund')}
                 </Button>
               )}
-              <Button variant="outline" icon={Printer} loading={printingTicket} onClick={() => void handlePrintTicket()}>{tr('Print', 'Cetak')}</Button>
-              <Button icon={Download} loading={downloadingTicket} onClick={() => void handleDownloadTicket()}>{tr('Download Ticket', 'Unduh Tiket')}</Button>
+              <Button variant="outline" icon={Printer} loading={printingTicket} onClick={() => void handlePrintTickets()}>
+                {detail && detail.tickets.length > 1 ? tr('Print All', 'Cetak Semua') : tr('Print', 'Cetak')}
+              </Button>
+              <Button icon={Download} loading={downloadingTarget === 'all'} onClick={() => void handleDownloadAll()}>
+                {detail && detail.tickets.length > 1
+                  ? tr(`Download All (${detail.tickets.length})`, `Unduh Semua (${detail.tickets.length})`)
+                  : tr('Download Ticket', 'Unduh Tiket')}
+              </Button>
             </>
           ) : isDetailPending && detail ? (
             <>
@@ -524,56 +544,94 @@ export default function MyTicket() {
         }
       >
         {detail && (
-          <div className="space-y-6">
-            <div className="overflow-hidden rounded-2xl border border-slate-200">
-              <div className="relative overflow-hidden p-5 text-white" style={{ background: `linear-gradient(135deg, ${detail.event.posterFrom}, ${detail.event.posterTo})` }}>
-                {detail.event.posterImage && (
-                  <>
-                    <img src={detail.event.posterImage} alt={detail.event.title} className="absolute inset-0 h-full w-full object-cover opacity-35" />
-                    <div className="absolute inset-0 bg-slate-950/50" />
-                  </>
-                )}
-                <div className="relative">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-white/80">{detail.event.city}</p>
-                    <StatusBadge value={detail.tx.status} />
+          <div className="space-y-5">
+            {isDetailPaid && (
+              <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-sm sm:grid-cols-3">
+                <div><dt className="text-slate-500">{tr('Quantity', 'Jumlah')}</dt><dd className="font-semibold">{detail.tx.qty} {tr('ticket(s)', 'tiket')}</dd></div>
+                <div><dt className="text-slate-500">{tr('Total paid', 'Total bayar')}</dt><dd className="font-semibold">{formatPrice(detail.tx.total)}</dd></div>
+                <div><dt className="text-slate-500">{tr('Method', 'Metode')}</dt><dd className="font-semibold">{detail.tx.method}</dd></div>
+              </dl>
+            )}
+
+            {(isDetailPaid ? (detail.tickets.length > 0 ? detail.tickets : [null]) : [null]).map((a, i, arr) => (
+              <div key={a?.id ?? `order-${i}`} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="relative overflow-hidden p-5 text-white" style={{ background: `linear-gradient(135deg, ${detail.event.posterFrom}, ${detail.event.posterTo})` }}>
+                  {detail.event.posterImage && (
+                    <>
+                      <img src={detail.event.posterImage} alt={detail.event.title} className="absolute inset-0 h-full w-full object-cover opacity-35" />
+                      <div className="absolute inset-0 bg-slate-950/50" />
+                    </>
+                  )}
+                  <div className="relative">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-white/80">{detail.event.city}</p>
+                      <StatusBadge value={detail.tx.status} />
+                    </div>
+                    <p className="mt-1 text-xl font-semibold">{detail.event.title}</p>
+                    <p className="mt-1 text-sm text-white/90">{formatDate(detail.event.startDate)} - {detail.event.time}</p>
+                    <p className="text-sm text-white/90">{detail.event.venue}</p>
                   </div>
-                  <p className="mt-1 text-xl font-semibold">{detail.event.title}</p>
-                  <p className="mt-1 text-sm text-white/90">{formatDate(detail.event.startDate)} - {detail.event.time}</p>
-                  <p className="text-sm text-white/90">{detail.event.venue}</p>
+                </div>
+                <div className="grid gap-6 p-5 sm:grid-cols-[1fr_auto]">
+                  <dl className="grid grid-cols-2 gap-3 text-sm">
+                    <div><dt className="text-slate-500">{tr('Order code', 'Kode pesanan')}</dt><dd className="font-mono font-semibold">{detail.tx.code}</dd></div>
+                    <div><dt className="text-slate-500">{tr('Ticket tier', 'Kategori')}</dt><dd className="font-semibold">{a?.ticketName || detail.tx.ticketName}</dd></div>
+                    {isDetailPaid ? (
+                      <>
+                        <div><dt className="text-slate-500">{tr('Attendee', 'Pemegang tiket')}</dt><dd className="font-semibold">{a?.name || detail.tx.buyerName}</dd></div>
+                        <div><dt className="text-slate-500">{tr('Ticket', 'Tiket ke')}</dt><dd className="font-semibold">{i + 1} / {arr.length}</dd></div>
+                        <div><dt className="text-slate-500">{tr('Ordered at', 'Dibeli')}</dt><dd className="font-semibold">{formatDateTime(detail.tx.createdAt)}</dd></div>
+                        <div>
+                          <dt className="text-slate-500">{tr('Status', 'Status')}</dt>
+                          <dd className={`font-semibold ${a?.checkedIn ? 'text-amber-700' : 'text-emerald-700'}`}>
+                            {a?.checkedIn ? tr('Checked in', 'Sudah digunakan') : tr('Valid', 'Belum digunakan')}
+                          </dd>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div><dt className="text-slate-500">{tr('Quantity', 'Jumlah')}</dt><dd className="font-semibold">{detail.tx.qty} {tr('ticket(s)', 'tiket')}</dd></div>
+                        <div><dt className="text-slate-500">{tr('Total paid', 'Total bayar')}</dt><dd className="font-semibold">{formatPrice(detail.tx.total)}</dd></div>
+                        <div><dt className="text-slate-500">{tr('Method', 'Metode')}</dt><dd className="font-semibold">{detail.tx.method}</dd></div>
+                        <div><dt className="text-slate-500">{tr('Ordered at', 'Dibeli')}</dt><dd className="font-semibold">{formatDateTime(detail.tx.createdAt)}</dd></div>
+                      </>
+                    )}
+                  </dl>
+                  {isDetailPaid ? (
+                    <div className="flex flex-col items-center gap-2">
+                      <QrCode value={a?.qrPayload ?? a?.ticketCode ?? detail.tx.code} size={130} />
+                      <p className="font-mono text-[11px] text-slate-500">{a?.ticketCode ?? detail.tx.code}</p>
+                      {arr.length > 1 && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          icon={Download}
+                          loading={downloadingTarget === i}
+                          onClick={() => void handleDownloadOne(i)}
+                        >
+                          {tr(`Download #${i + 1}`, `Unduh #${i + 1}`)}
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex max-w-[200px] flex-col items-center justify-center rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-4 text-center">
+                      <Lock className="h-6 w-6 text-amber-600" />
+                      <p className="mt-2 text-xs font-bold text-amber-950">
+                        {isDetailPending
+                          ? tr('E-Ticket Locked', 'E-Ticket Terkunci')
+                          : tr('E-Ticket Unavailable', 'E-Ticket Tidak Tersedia')}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-snug text-amber-800">
+                        {isDetailPending
+                          ? tr('Complete payment to unlock your QR code.', 'Selesaikan pembayaran untuk membuka kode QR.')
+                          : tr('This order is not active.', 'Pesanan ini tidak aktif.')}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
-              <div className="grid gap-6 p-5 sm:grid-cols-[1fr_auto]">
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div><dt className="text-slate-500">{tr('Order code', 'Kode pesanan')}</dt><dd className="font-mono font-semibold">{detail.tx.code}</dd></div>
-                  <div><dt className="text-slate-500">{tr('Ticket tier', 'Kategori')}</dt><dd className="font-semibold">{detail.tx.ticketName}</dd></div>
-                  <div><dt className="text-slate-500">{tr('Quantity', 'Jumlah')}</dt><dd className="font-semibold">{detail.tx.qty} {tr('ticket(s)', 'tiket')}</dd></div>
-                  <div><dt className="text-slate-500">{tr('Total paid', 'Total bayar')}</dt><dd className="font-semibold">{formatPrice(detail.tx.total)}</dd></div>
-                  <div><dt className="text-slate-500">{tr('Method', 'Metode')}</dt><dd className="font-semibold">{detail.tx.method}</dd></div>
-                  <div><dt className="text-slate-500">{tr('Ordered at', 'Dibeli')}</dt><dd className="font-semibold">{formatDateTime(detail.tx.createdAt)}</dd></div>
-                </dl>
-                {isDetailPaid ? (
-                  <div className="flex flex-col items-center gap-2">
-                    <QrCode value={detail.tickets[0]?.qrPayload ?? detail.tickets[0]?.ticketCode ?? detail.tx.code} size={130} />
-                    <p className="font-mono text-[11px] text-slate-500">{detail.tickets[0]?.ticketCode ?? detail.tx.code}</p>
-                  </div>
-                ) : (
-                  <div className="flex max-w-[200px] flex-col items-center justify-center rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-4 text-center">
-                    <Lock className="h-6 w-6 text-amber-600" />
-                    <p className="mt-2 text-xs font-bold text-amber-950">
-                      {isDetailPending
-                        ? tr('E-Ticket Locked', 'E-Ticket Terkunci')
-                        : tr('E-Ticket Unavailable', 'E-Ticket Tidak Tersedia')}
-                    </p>
-                    <p className="mt-1 text-[11px] leading-snug text-amber-800">
-                      {isDetailPending
-                        ? tr('Complete payment to unlock your QR code.', 'Selesaikan pembayaran untuk membuka kode QR.')
-                        : tr('This order is not active.', 'Pesanan ini tidak aktif.')}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
+            ))}
+
             {isDetailPaid && refundOpen && (
               <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                 <p className="text-sm font-bold text-amber-950">{tr('Request Refund', 'Ajukan Pengembalian Dana (Refund)')}</p>
@@ -586,20 +644,6 @@ export default function MyTicket() {
                   <Button size="sm" variant="outline" onClick={() => setRefundOpen(false)}>{tr('Cancel', 'Batal')}</Button>
                   <Button size="sm" loading={submittingRefund} onClick={submitRefund}>{tr('Submit Request', 'Kirim Pengajuan')}</Button>
                 </div>
-              </div>
-            )}
-            {isDetailPaid && detail.tickets.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-sm font-bold text-slate-900">{tr('Ticket list', 'Daftar tiket')}</p>
-                {detail.tickets.map((a) => (
-                  <div key={a.id} className="flex items-center justify-between rounded-xl border border-slate-200 p-3">
-                    <div>
-                      <p className="text-sm font-semibold">{a.name}</p>
-                      <p className="font-mono text-xs text-slate-500">{a.ticketCode}</p>
-                    </div>
-                    {a.checkedIn ? <Badge tone="amber">{tr('Checked in', 'Sudah digunakan')}</Badge> : <Badge tone="green">{tr('Valid', 'Belum digunakan')}</Badge>}
-                  </div>
-                ))}
               </div>
             )}
           </div>
