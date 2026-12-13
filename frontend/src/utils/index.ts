@@ -154,8 +154,3 @@ export const downloadCsv = (filename: string, rows: (string | number)[][]) => {
   a.click();
   URL.revokeObjectURL(url);
 };
-
-export const resetDemoData = () => {
-  localStorage.removeItem('farnovix-web-state');
-  window.location.reload();
-};

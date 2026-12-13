@@ -1085,14 +1085,21 @@ function ContactPage() {
     }
     try {
       await api.notifications.submitContact({ ...v, turnstileToken: turnstileToken || undefined });
-    } catch {
-      await new Promise((r) => setTimeout(r, 450));
+      notify('success', tr(`Thank you ${v.name}, we have received your message.`, `Terima kasih ${v.name}, pesanmu sudah kami terima.`));
+      setSentName(v.name.trim());
+      setTurnstileToken('');
+      setTurnstileReset((n) => n + 1);
+      reset();
+    } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((n) => n + 1);
+      notify(
+        'error',
+        err instanceof Error
+          ? err.message
+          : tr('Failed to send your message. Please try again.', 'Gagal mengirim pesan. Silakan coba lagi.'),
+      );
     }
-    notify('success', tr(`Thank you ${v.name}, we have received your message.`, `Terima kasih ${v.name}, pesanmu sudah kami terima.`));
-    setSentName(v.name.trim());
-    setTurnstileToken('');
-    setTurnstileReset((n) => n + 1);
-    reset();
   };
 
   return (

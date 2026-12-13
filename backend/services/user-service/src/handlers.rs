@@ -1422,8 +1422,8 @@ pub async fn create_staff(
         .password
         .as_deref()
         .map(str::trim)
-        .filter(|s| s.len() >= 6)
-        .unwrap_or(crate::seed::DEMO_PASSWORD)
+        .filter(|s| s.len() >= 8)
+        .ok_or_else(|| AppError::bad_request("Password staff wajib diisi minimal 8 karakter"))?
         .to_string();
     let pw_hash = hash_password_async(raw_pw).await?;
 
@@ -1502,12 +1502,26 @@ pub async fn update_staff(
     }
 
     let mut tx = state.pool.begin().await?;
-    sqlx::query("UPDATE users SET name = $2, email = $3, updated_at = now() WHERE id = $1")
-        .bind(user_id)
-        .bind(&name)
-        .bind(&email)
-        .execute(&mut *tx)
-        .await?;
+    if let Some(raw_pw) = req.password.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if raw_pw.len() < 8 {
+            return Err(AppError::bad_request("Password baru minimal 8 karakter"));
+        }
+        let pw_hash = hash_password_async(raw_pw.to_string()).await?;
+        sqlx::query("UPDATE users SET name = $2, email = $3, password_hash = $4, updated_at = now() WHERE id = $1")
+            .bind(user_id)
+            .bind(&name)
+            .bind(&email)
+            .bind(&pw_hash)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        sqlx::query("UPDATE users SET name = $2, email = $3, updated_at = now() WHERE id = $1")
+            .bind(user_id)
+            .bind(&name)
+            .bind(&email)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query("UPDATE staff_members SET active = $2, updated_at = now() WHERE id = $1")
         .bind(staff_id)
         .bind(req.active)

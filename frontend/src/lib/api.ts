@@ -255,9 +255,9 @@ export const api = {
     getOrganizer: (id: string) => request<Organizer>(`/organizers/${encodeURIComponent(id)}`),
     listStaff: () => request<StaffMember[]>('/staff'),
     staffMe: () => request<StaffMember>('/staff/me'),
-    createStaff: (body: { name: string; email: string; active: boolean; eventIds: string[] }) =>
+    createStaff: (body: { name: string; email: string; password: string; active: boolean; eventIds: string[] }) =>
       request<StaffMember>('/staff', { method: 'POST', body }),
-    updateStaff: (id: string, body: { name: string; email: string; active: boolean; eventIds: string[] }) =>
+    updateStaff: (id: string, body: { name: string; email: string; password?: string; active: boolean; eventIds: string[] }) =>
       request<StaffMember>(`/staff/${id}`, { method: 'PUT', body }),
     toggleStaff: (id: string) => request<{ id: string; active: boolean }>(`/staff/${id}/toggle`, { method: 'PATCH' }),
     toggleSuspend: (id: string) =>

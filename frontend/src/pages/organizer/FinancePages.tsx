@@ -6,7 +6,7 @@ import { ArrowDownToLine, Download, ExternalLink, Landmark, Wallet, CircleDollar
 import { useAppStore, useOrganizerId } from '../../store/useAppStore';
 import { api, ApiError } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
-import { buildDailySales, downloadCsv, formatRupiah, grossFromPaid, slugify, todayIso } from '../../utils';
+import { buildDailySales, downloadCsv, formatRupiah, grossFromPaid, slugify } from '../../utils';
 import { Button, Field, Input, PageHeader, Select, StatCard, StatusBadge, Switch, Tabs, Textarea } from '../../components/ui/primitives';
 import { ImageUploadField } from '../../components/ui/ImageUploadField';
 import { Item } from './OperationsPages';
@@ -158,7 +158,7 @@ export function Balance() {
 
 export function Withdraw() {
   const { available, withdrawals, minWithdraw } = useBalance();
-  const requestWithdraw = useAppStore((s) => s.requestWithdraw);
+  const hydrateFromApi = useAppStore((s) => s.hydrateFromApi);
   const orgId = useOrganizerId();
   const orgName = useAppStore((s) => s.organizers.find((o) => o.id === orgId)?.name ?? 'Organizer');
   const notify = useAppStore((s) => s.notify);
@@ -169,10 +169,20 @@ export function Withdraw() {
   });
 
   const submit = async (f: { amount: number; bank: string; account: string; holder: string }) => {
-    await new Promise((r) => setTimeout(r, 400));
-    requestWithdraw({ id: `wd-${Date.now().toString(36)}`, organizerId: orgId, organizerName: orgName, amount: Number(f.amount), date: todayIso(), status: 'pending', bank: `${f.bank} - ${f.account}` });
-    notify('success', tr('Withdrawal request submitted. Estimated 1 business day.', 'Pengajuan pencairan dikirim. Estimasi 1x24 jam hari kerja.'));
-    reset();
+    try {
+      await api.payments.requestWithdrawal({
+        organizerName: orgName,
+        amount: Number(f.amount),
+        bankCode: f.bank,
+        accountNumber: f.account.trim(),
+        accountHolderName: f.holder.trim(),
+      });
+      await hydrateFromApi();
+      notify('success', tr('Withdrawal request submitted. Estimated 1 business day.', 'Pengajuan pencairan dikirim. Estimasi 1x24 jam hari kerja.'));
+      reset();
+    } catch (err) {
+      notify('error', err instanceof ApiError ? err.message : tr('Failed to submit withdrawal request.', 'Gagal mengajukan pencairan dana.'));
+    }
   };
 
   return (
@@ -239,8 +249,28 @@ export function OrganizerSettings() {
   const user = useAppStore((s) => s.user);
   const hydrateFromApi = useAppStore((s) => s.hydrateFromApi);
   const notify = useAppStore((s) => s.notify);
-  const { tr, formatDateTime } = useI18n();
-  const [notif, setNotif] = useState({ sale: true, checkin: true, weekly: false });
+  const { tr } = useI18n();
+  const notifStorageKey = `farnovix_org_notif_${orgId || 'default'}`;
+  const [notif, setNotif] = useState<{ sale: boolean; checkin: boolean; weekly: boolean }>(() => {
+    try {
+      const saved = localStorage.getItem(notifStorageKey);
+      if (saved) return JSON.parse(saved) as { sale: boolean; checkin: boolean; weekly: boolean };
+    } catch {
+      // ignore storage errors
+    }
+    return { sale: true, checkin: true, weekly: false };
+  });
+  const updateNotif = (key: 'sale' | 'checkin' | 'weekly', value: boolean) => {
+    setNotif((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        localStorage.setItem(notifStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const [logoUrl, setLogoUrl] = useState(org?.logoUrl ?? '');
   const [coverUrl, setCoverUrl] = useState(org?.coverUrl ?? '');
 
@@ -401,7 +431,7 @@ export function OrganizerSettings() {
             ] as const).map(([k, label]) => (
               <div key={k} className="flex items-center justify-between gap-3">
                 <span className="min-w-0 text-sm font-medium text-slate-700">{label}</span>
-                <Switch checked={notif[k]} label={label} onChange={(v) => setNotif((n) => ({ ...n, [k]: v }))} />
+                <Switch checked={notif[k]} label={label} onChange={(v) => updateNotif(k, v)} />
               </div>
             ))}
           </div>
@@ -422,7 +452,7 @@ export function OrganizerSettings() {
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <Item label="Organizer ID" value={orgId} mono />
           <Item label={tr('Verification status', 'Status verifikasi')} value={org?.verified ? tr('Verified', 'Terverifikasi') : tr('Unverified', 'Belum terverifikasi')} />
-          <Item label={tr('Last sign-in', 'Terakhir login')} value={formatDateTime(new Date().toISOString())} />
+          <Item label={tr('Account email', 'Email akun')} value={user?.email ?? '-'} />
         </dl>
       </div>
     </div>

@@ -49,7 +49,7 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   commissionPct: PLATFORM_COMMISSION * 100,
   serviceFeePerTicket: SERVICE_FEE_PER_TICKET,
   minWithdraw: 100000,
-  supportEmail: 'support@farnovix.id',
+  supportEmail: 'support@farnovix.web.id',
   requireOtp: true,
   autoApproveEvent: false,
   maintenanceMode: false,
@@ -446,14 +446,20 @@ export const useAppStore = create<AppState>()(
                 events: s.events.map((e) => (e.id === event.id ? saved : e)),
               }));
             })
-            .catch(() => {});
+            .catch((err) => {
+              get().notify('error', err instanceof Error ? err.message : 'Gagal menyimpan event ke server.');
+              void get().hydrateFromApi();
+            });
         }
       },
 
       deleteEvent: (id) => {
         set((s) => ({ events: s.events.filter((e) => e.id !== id) }));
         if (get().apiOnline && UUID_RE.test(id)) {
-          void api.events.remove(id).catch(() => {});
+          void api.events.remove(id).catch((err) => {
+            get().notify('error', err instanceof Error ? err.message : 'Gagal menghapus event.');
+            void get().hydrateFromApi();
+          });
         }
       },
 
@@ -602,7 +608,11 @@ export const useAppStore = create<AppState>()(
               ticketName: first.ticketName,
               qty: attendees.length,
             })
-            .catch(() => {});
+            .then(() => get().hydrateFromApi())
+            .catch((err) => {
+              get().notify('error', err instanceof Error ? err.message : 'Gagal menerbitkan tiket undangan.');
+              void get().hydrateFromApi();
+            });
         }
       },
 
@@ -659,12 +669,14 @@ export const useAppStore = create<AppState>()(
         set((s) => ({
           staff: exists ? s.staff.map((m) => (m.id === member.id ? member : m)) : [member, ...s.staff],
         }));
-        if (get().apiOnline && getAuthToken()) {
-          const call =
-            exists && UUID_RE.test(member.id)
-              ? api.users.updateStaff(member.id, member)
-              : api.users.createStaff(member);
-          void call.then(() => get().hydrateFromApi()).catch(() => {});
+        if (get().apiOnline && getAuthToken() && exists && UUID_RE.test(member.id)) {
+          void api.users
+            .updateStaff(member.id, member)
+            .then(() => get().hydrateFromApi())
+            .catch((err) => {
+              get().notify('error', err instanceof Error ? err.message : 'Gagal memperbarui staff.');
+              void get().hydrateFromApi();
+            });
         }
       },
 
@@ -688,7 +700,10 @@ export const useAppStore = create<AppState>()(
               eventId: v.eventId === 'all' ? null : v.eventId,
             })
             .then(() => get().hydrateFromApi())
-            .catch(() => {});
+            .catch((err) => {
+              get().notify('error', err instanceof Error ? err.message : 'Gagal menyimpan voucher.');
+              void get().hydrateFromApi();
+            });
         }
       },
 
@@ -710,7 +725,10 @@ export const useAppStore = create<AppState>()(
               accountHolderName: w.organizerName,
             })
             .then(() => get().hydrateFromApi())
-            .catch(() => {});
+            .catch((err) => {
+              get().notify('error', err instanceof Error ? err.message : 'Gagal menyimpan voucher.');
+              void get().hydrateFromApi();
+            });
         }
       },
 
@@ -795,35 +813,39 @@ export const useAppStore = create<AppState>()(
       },
 
       scanTicketAsync: async (rawCode, staffId, eventId) => {
-        if (get().apiOnline && getAuthToken() && UUID_RE.test(eventId)) {
-          try {
-            const res = await api.tickets.scan(rawCode, eventId);
-            const now = new Date().toISOString();
-            const att = res.attendee ?? undefined;
-            const log: ScanLog = {
-              id: `scan-${Date.now()}`,
-              ticketCode: att?.ticketCode ?? rawCode.trim().toUpperCase(),
-              attendeeName: att?.name ?? '-',
-              eventId,
-              result: res.status,
-              time: now,
-              staffId,
-            };
-            set((s) => ({
-              attendees:
-                res.status === 'valid' && att
-                  ? s.attendees.map((a) => (a.ticketCode === att.ticketCode ? { ...a, checkedIn: true, checkedInAt: now } : a))
-                  : s.attendees,
-              scanLogs: [log, ...s.scanLogs],
-            }));
-            return { status: res.status, message: res.message, attendee: att };
-          } catch (err) {
-            if (err instanceof ApiError && err.status !== 0) {
-              return { status: 'invalid', message: err.message };
-            }
-          }
+        if (!getAuthToken() || !UUID_RE.test(eventId)) {
+          return { status: 'invalid', message: 'Pilih event yang valid dan pastikan kamu sudah login sebagai staf.' };
         }
-        return get().scanTicket(rawCode, staffId, eventId);
+        try {
+          const res = await api.tickets.scan(rawCode, eventId);
+          const now = new Date().toISOString();
+          const att = res.attendee ?? undefined;
+          const log: ScanLog = {
+            id: `scan-${Date.now()}`,
+            ticketCode: att?.ticketCode ?? rawCode.trim().toUpperCase(),
+            attendeeName: att?.name ?? '-',
+            eventId,
+            result: res.status,
+            time: now,
+            staffId,
+          };
+          set((s) => ({
+            attendees:
+              res.status === 'valid' && att
+                ? s.attendees.map((a) => (a.ticketCode === att.ticketCode ? { ...a, checkedIn: true, checkedInAt: now } : a))
+                : s.attendees,
+            scanLogs: [log, ...s.scanLogs],
+          }));
+          return { status: res.status, message: res.message, attendee: att };
+        } catch (err) {
+          return {
+            status: 'invalid',
+            message:
+              err instanceof ApiError
+                ? err.message
+                : 'Gagal terhubung ke server check-in (ticket-service). Coba scan ulang.',
+          };
+        }
       },
 
       notify: (type, message) => {

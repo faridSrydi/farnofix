@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
-import { CalendarDays, Check, LogOut, ScanLine, Ticket, UserRound, Users } from 'lucide-react';
+import { CalendarDays, Check, KeyRound, LogOut, ScanLine, Ticket, UserRound, Users } from 'lucide-react';
+import { useForm } from 'react-hook-form';
 import { useAppStore } from '../../store/useAppStore';
+import { api, ApiError } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { formatNumber, initials } from '../../utils';
-import { useState } from 'react';
-import { Badge, Button, EmptyState, PageHeader, StatCard, StatusBadge } from '../../components/ui/primitives';
+import { Badge, Button, EmptyState, Field, Input, PageHeader, StatCard, StatusBadge } from '../../components/ui/primitives';
 import { DataTable } from '../../components/ui/DataTable';
 import { listContainer, listItem } from '../../components/ui/PageTransition';
 import { motion } from 'framer-motion';
@@ -132,8 +133,18 @@ export function StaffProfile() {
   const notify = useAppStore((s) => s.notify);
   const { tr, roleLabel } = useI18n();
   const navigate = useNavigate();
-  const [saved, setSaved] = useState(false);
+  const pass = useForm<{ current: string; next: string }>({ defaultValues: { current: '', next: '' } });
   const assigned = events.filter((e) => staff?.eventIds.includes(e.id));
+
+  const savePassword = async (f: { current: string; next: string }) => {
+    try {
+      await api.auth.changePassword(f.current, f.next);
+      notify('success', tr('Password updated successfully.', 'Password berhasil diperbarui.'));
+      pass.reset();
+    } catch (err) {
+      notify('error', err instanceof ApiError ? err.message : tr('Failed to update password.', 'Gagal memperbarui password.'));
+    }
+  };
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -143,18 +154,30 @@ export function StaffProfile() {
         <div className="min-w-0">
           <p className="truncate text-base font-bold sm:text-lg">{user?.name}</p>
           <p className="break-all text-xs text-slate-500 sm:text-sm">{user?.email}</p>
-          <div className="mt-1"><Badge tone="brand">{user && roleLabel(user.role)}</Badge></div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <Badge tone="brand">{user && roleLabel(user.role)}</Badge>
+            <Badge tone={staff?.active ? 'green' : 'slate'}>{staff?.active ? tr('Active', 'Aktif') : tr('Inactive', 'Nonaktif')}</Badge>
+          </div>
         </div>
       </div>
       <div className="card space-y-3 p-4 sm:p-6">
         <h2 className="font-bold">{tr('Assigned events', 'Event ditugaskan')} ({assigned.length})</h2>
-        {assigned.map((e) => <p key={e.id} className="flex items-center gap-2 text-sm text-slate-700"><UserRound className="h-4 w-4 shrink-0 text-slate-400" />{e.title}</p>)}
+        {assigned.length === 0 ? (
+          <p className="text-sm text-slate-500">{tr('No events assigned yet.', 'Belum ada event yang ditugaskan.')}</p>
+        ) : (
+          assigned.map((e) => <p key={e.id} className="flex items-center gap-2 text-sm text-slate-700"><UserRound className="h-4 w-4 shrink-0 text-slate-400" />{e.title}</p>)
+        )}
       </div>
-      <div className="card p-4 sm:p-6">
-        <p className="text-sm text-slate-600">{tr('Account status', 'Status akun')}: <span className="font-semibold">{staff?.active ? tr('Active', 'Aktif') : tr('Inactive', 'Nonaktif')}</span></p>
-        <Button className="mt-4" variant="outline" onClick={() => { setSaved(true); notify('success', tr('Preferences saved.', 'Preferensi tersimpan.')); }}>{tr('Save Preferences', 'Simpan preferensi')}</Button>
-        {saved && <p className="mt-2 text-xs text-emerald-700">{tr('Saved.', 'Tersimpan.')}</p>}
-      </div>
+      <form className="card space-y-4 p-4 sm:p-6" noValidate onSubmit={pass.handleSubmit(savePassword)}>
+        <h2 className="flex items-center gap-2 font-bold"><KeyRound className="h-4 w-4 text-brand-700" /> {tr('Change Password', 'Ubah Password')}</h2>
+        <Field label={tr('Current password', 'Password saat ini')} error={pass.formState.errors.current?.message}>
+          <Input type="password" hasError={!!pass.formState.errors.current} {...pass.register('current', { required: tr('Required', 'Wajib diisi') })} />
+        </Field>
+        <Field label={tr('New password', 'Password baru')} error={pass.formState.errors.next?.message}>
+          <Input type="password" hasError={!!pass.formState.errors.next} {...pass.register('next', { required: tr('Required', 'Wajib diisi'), minLength: { value: 8, message: tr('Minimum 8 characters', 'Minimal 8 karakter') } })} />
+        </Field>
+        <Button type="submit" variant="outline" loading={pass.formState.isSubmitting}>{tr('Update Password', 'Perbarui Password')}</Button>
+      </form>
       <Button variant="danger" full icon={LogOut} onClick={() => { logout(); navigate('/'); }}>{tr('Sign Out', 'Keluar dari akun')}</Button>
     </div>
   );

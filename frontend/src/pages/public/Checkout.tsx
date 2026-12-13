@@ -55,11 +55,9 @@ export default function Checkout() {
   const hydrated = useAppStore((s) => s.hydrated);
   const apiOnline = useAppStore((s) => s.apiOnline);
   const user = useAppStore((s) => s.user);
-  const vouchers = useAppStore((s) => s.vouchers);
   const serviceFeePerTicket = useAppStore((s) => s.platformSettings.serviceFeePerTicket);
   const placeOrder = useAppStore((s) => s.placeOrder);
   const hydrateFromApi = useAppStore((s) => s.hydrateFromApi);
-  const upsertVoucher = useAppStore((s) => s.upsertVoucher);
   const notify = useAppStore((s) => s.notify);
   const { tr, formatDate, formatPrice } = useI18n();
 
@@ -92,6 +90,7 @@ export default function Checkout() {
   const [applied, setApplied] = useState<Voucher | null>(null);
   const [voucherError, setVoucherError] = useState('');
   const [voucherInput, setVoucherInput] = useState('');
+  const [checkingVoucher, setCheckingVoucher] = useState(false);
   const idempotencyKeyRef = useRef<string>(newIdempotencyKey('ord'));
 
   // Live countdown timer & webhook settlement polling during 2-step pending payment hold
@@ -190,19 +189,25 @@ export default function Checkout() {
     }
   };
 
-  const applyVoucher = () => {
+  const applyVoucher = async () => {
     const raw = voucherInput.trim().toUpperCase();
-    const found = vouchers.find(
-      (v) => v.code === raw && v.active && (v.eventId === 'all' || v.eventId === event.id) && v.used < v.quota,
-    );
-    if (!found) {
-      setApplied(null);
-      setVoucherError(tr('Voucher code is invalid, not applicable to this event, or exhausted.', 'Kode voucher tidak valid, tidak berlaku untuk event ini, atau sudah habis.'));
-      return;
-    }
+    if (!raw || checkingVoucher) return;
+    setCheckingVoucher(true);
     setVoucherError('');
-    setApplied(found);
-    notify('success', tr(`Voucher ${found.code} applied successfully.`, `Voucher ${found.code} berhasil diterapkan.`));
+    try {
+      const res = await api.bookings.validateVoucher(raw, event.id, subtotal);
+      setApplied(res.voucher);
+      notify('success', tr(`Voucher ${res.voucher.code} applied successfully.`, `Voucher ${res.voucher.code} berhasil diterapkan.`));
+    } catch (err) {
+      setApplied(null);
+      setVoucherError(
+        err instanceof ApiError
+          ? err.message
+          : tr('Voucher code is invalid, not applicable to this event, or exhausted.', 'Kode voucher tidak valid, tidak berlaku untuk event ini, atau sudah habis.'),
+      );
+    } finally {
+      setCheckingVoucher(false);
+    }
   };
 
   const onSubmit = async (v: FormValues) => {
@@ -216,121 +221,89 @@ export default function Checkout() {
     );
     const methodLabel = METHODS.find((m) => m.id === v.method)?.name ?? 'QRIS';
 
-    // Step 1 & 2 against live Rust API Gateway (Redis Lock Hold -> Midtrans / Mock Charge)
-    if (apiOnline) {
-      try {
-        const booking = await api.bookings.create(
-          {
-            ticketCategoryId: ticket.id,
-            qty,
-            buyerName: v.buyerName,
-            buyerEmail: v.buyerEmail,
-            buyerPhone: v.buyerPhone,
-            participantNames: names,
-            voucherCode: applied?.code,
-          },
-          idempotencyKeyRef.current,
-        );
+    // Step 1 & 2 against live Rust API Gateway (Redis Lock Hold -> Midtrans Charge)
+    try {
+      const booking = await api.bookings.create(
+        {
+          ticketCategoryId: ticket.id,
+          qty,
+          buyerName: v.buyerName,
+          buyerEmail: v.buyerEmail,
+          buyerPhone: v.buyerPhone,
+          participantNames: names,
+          voucherCode: applied?.code,
+        },
+        idempotencyKeyRef.current,
+      );
 
-        const charge = await api.payments.charge(
-          {
-            bookingId: booking.id,
-            orderCode: booking.orderCode,
-            organizerId: booking.organizerId,
-            eventId: booking.eventId,
-            ticketCategoryId: booking.ticketCategoryId,
-            ticketName: booking.ticketName,
-            qty: booking.qty,
-            buyerName: booking.buyerName,
-            buyerEmail: booking.buyerEmail,
-            participants: booking.participants,
-            paymentMethod: v.method,
-            grossAmount: booking.total,
-            serviceFee: booking.fee,
-            expiresAt: booking.expiresAt,
-            paymentSignature: booking.paymentSignature,
-          },
-          `${idempotencyKeyRef.current}-pay`,
-        );
-
-        const tx: Transaction = {
-          id: booking.id,
-          code: booking.orderCode,
-          buyerName: booking.buyerName,
-          buyerEmail: booking.buyerEmail,
+      const charge = await api.payments.charge(
+        {
+          bookingId: booking.id,
+          orderCode: booking.orderCode,
+          organizerId: booking.organizerId,
           eventId: booking.eventId,
-          ticketId: booking.ticketCategoryId,
+          ticketCategoryId: booking.ticketCategoryId,
           ticketName: booking.ticketName,
           qty: booking.qty,
-          subtotal: booking.subtotal,
-          discount: booking.discount,
-          fee: booking.fee,
-          total: booking.total,
-          status: charge.status === 'cancelled' ? 'failed' : charge.status,
-          method: methodLabel,
-          createdAt: booking.createdAt,
-          provider: charge.provider,
-          paymentCode: charge.paymentCode,
-          paymentUrl: charge.paymentUrl,
-          snapToken: charge.snapToken,
-          expiresAt: charge.expiresAt,
-        };
+          buyerName: booking.buyerName,
+          buyerEmail: booking.buyerEmail,
+          participants: booking.participants,
+          paymentMethod: v.method,
+          grossAmount: booking.total,
+          serviceFee: booking.fee,
+          expiresAt: booking.expiresAt,
+          paymentSignature: booking.paymentSignature,
+        },
+        `${idempotencyKeyRef.current}-pay`,
+      );
 
-        if (charge.status === 'paid') {
-          const tickets = await api.tickets.byOrder(booking.orderCode).catch(() => []);
-          placeOrder(tx, tickets);
-          setIssuedTickets(tickets);
-          setOrder(tx);
-          notify('success', tr('Free order confirmed instantly! Your e-ticket is ready.', 'Pesanan gratis langsung terkonfirmasi! E-ticket siap.'));
+      const tx: Transaction = {
+        id: booking.id,
+        code: booking.orderCode,
+        buyerName: booking.buyerName,
+        buyerEmail: booking.buyerEmail,
+        eventId: booking.eventId,
+        ticketId: booking.ticketCategoryId,
+        ticketName: booking.ticketName,
+        qty: booking.qty,
+        subtotal: booking.subtotal,
+        discount: booking.discount,
+        fee: booking.fee,
+        total: booking.total,
+        status: charge.status === 'cancelled' ? 'failed' : charge.status,
+        method: methodLabel,
+        createdAt: booking.createdAt,
+        provider: charge.provider,
+        paymentCode: charge.paymentCode,
+        paymentUrl: charge.paymentUrl,
+        snapToken: charge.snapToken,
+        expiresAt: charge.expiresAt,
+      };
+
+      if (charge.status === 'paid') {
+        const tickets = await api.tickets.byOrder(booking.orderCode).catch(() => []);
+        placeOrder(tx, tickets);
+        setIssuedTickets(tickets);
+        setOrder(tx);
+        notify('success', tr('Free order confirmed instantly! Your e-ticket is ready.', 'Pesanan gratis langsung terkonfirmasi! E-ticket siap.'));
+      } else {
+        setPendingTx(tx);
+        void hydrateFromApi();
+        if (tx.provider === 'midtrans' && (tx.snapToken || tx.paymentUrl)) {
+          void launchSnapPopup(tx);
         } else {
-          setPendingTx(tx);
-          void hydrateFromApi();
-          if (tx.provider === 'midtrans' && (tx.snapToken || tx.paymentUrl)) {
-            void launchSnapPopup(tx);
-          } else {
-            notify('info', tr('Ticket quota held! Complete your payment before the timer expires.', 'Kuota tiket berhasil ditahan! Selesaikan pembayaran sebelum waktu habis.'));
-          }
-        }
-        setProcessing(false);
-        return;
-      } catch (err) {
-        if (err instanceof ApiError && err.status !== 0) {
-          notify('error', err.message);
-          setProcessing(false);
-          return;
+          notify('info', tr('Ticket quota held! Complete your payment before the timer expires.', 'Kuota tiket berhasil ditahan! Selesaikan pembayaran sebelum waktu habis.'));
         }
       }
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : tr('Unable to reach booking/payment server. Please try again in a moment.', 'Gagal terhubung ke server pemesanan/pembayaran. Silakan coba lagi sebentar.');
+      notify('error', msg);
+    } finally {
+      setProcessing(false);
     }
-
-    // Fallback mulus saat preview statis tanpa backend menyala
-    await new Promise((r) => setTimeout(r, 900));
-    const code = `FNX-${Date.now().toString(36).toUpperCase().slice(-6)}`;
-    const tx: Transaction = {
-      id: code, code,
-      buyerName: v.buyerName, buyerEmail: v.buyerEmail,
-      eventId: event.id, ticketId: ticket.id, ticketName: ticket.name,
-      qty, subtotal, discount, fee, total,
-      status: 'paid',
-      method: methodLabel,
-      createdAt: new Date().toISOString(),
-    };
-    const newAttendees: Attendee[] = names.map((name, i) => ({
-      id: `${code}-${i + 1}`,
-      name,
-      email: v.buyerEmail,
-      eventId: event.id,
-      ticketName: ticket.name,
-      orderCode: code,
-      ticketCode: `${code}-${String(i + 1).padStart(2, '0')}`,
-      paymentStatus: 'paid',
-      checkedIn: false,
-    }));
-    placeOrder(tx, newAttendees);
-    if (applied) upsertVoucher({ ...applied, used: applied.used + 1 });
-    setIssuedTickets(newAttendees);
-    setOrder(tx);
-    setProcessing(false);
-    notify('success', tr('Payment successful (simulation). Your e-ticket is ready.', 'Pembayaran berhasil (simulasi). E-ticket sudah tersedia.'));
   };
 
   const launchSnapPopup = async (target: Transaction) => {
@@ -745,7 +718,7 @@ export default function Checkout() {
                         <p className="flex items-center gap-2 text-sm font-semibold"><Tag className="h-4 w-4 shrink-0 text-brand-700" /> {tr('Voucher code', 'Kode voucher')}</p>
                         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                           <input id="voucher-input" className="input min-w-0 flex-1 uppercase" placeholder={tr('e.g. FARNO10', 'Contoh: FARNO10')} value={voucherInput} onChange={(e) => setVoucherInput(e.target.value)} />
-                          <Button type="button" variant="outline" className="shrink-0" onClick={applyVoucher}>{tr('Apply', 'Terapkan')}</Button>
+                          <Button type="button" variant="outline" className="shrink-0" loading={checkingVoucher} onClick={() => void applyVoucher()}>{tr('Apply', 'Terapkan')}</Button>
                         </div>
                         {voucherError && <p className="mt-2 text-xs font-medium text-rose-600">{voucherError}</p>}
                         {applied && <p className="mt-2 text-xs font-medium text-emerald-700">{tr(`Voucher ${applied.code} applied. You save ${formatPrice(discount)}.`, `Voucher ${applied.code} aktif. Hemat ${formatPrice(discount)}.`)}</p>}

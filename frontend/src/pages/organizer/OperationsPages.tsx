@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Download, Gift, Plus, Tag, Users, RotateCcw } from 'lucide-react';
 import { useAppStore, useOrganizerId } from '../../store/useAppStore';
+import { api, ApiError } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import type { Attendee, Transaction, Voucher } from '../../types';
 import { downloadCsv, formatNumber, formatRupiah } from '../../utils';
@@ -444,24 +445,46 @@ export function Invitations() {
 export function StaffManagement() {
   const myEvents = useMyEvents();
   const staff = useAppStore((s) => s.staff);
-  const upsertStaff = useAppStore((s) => s.upsertStaff);
   const toggleStaff = useAppStore((s) => s.toggleStaff);
+  const hydrateFromApi = useAppStore((s) => s.hydrateFromApi);
   const notify = useAppStore((s) => s.notify);
   const { tr, formatDate } = useI18n();
   const [editing, setEditing] = useState<'new' | string | null>(null);
 
   const current = staff.find((s) => s.id === editing);
-  const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm<{ name: string; email: string; eventIds: string[] }>({
-    values: editing === 'new' || !current ? { name: '', email: '', eventIds: [] } : { name: current.name, email: current.email, eventIds: current.eventIds },
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<{ name: string; email: string; password: string; eventIds: string[] }>({
+    values: editing === 'new' || !current
+      ? { name: '', email: '', password: '', eventIds: [] }
+      : { name: current.name, email: current.email, password: '', eventIds: current.eventIds },
   });
   const selectedEvents = watch('eventIds') ?? [];
 
-  const submit = (f: { name: string; email: string; eventIds: string[] }) => {
-    const id = editing === 'new' ? `staff-${Date.now().toString(36)}` : (editing as string);
-    upsertStaff({ id, name: f.name.trim(), email: f.email.trim(), active: current?.active ?? true, eventIds: f.eventIds ?? [] });
-    notify('success', tr('Staff member saved.', 'Data staff disimpan.'));
-    setEditing(null);
-    reset();
+  const submit = async (f: { name: string; email: string; password: string; eventIds: string[] }) => {
+    try {
+      if (editing === 'new') {
+        await api.users.createStaff({
+          name: f.name.trim(),
+          email: f.email.trim(),
+          password: f.password.trim(),
+          active: true,
+          eventIds: f.eventIds ?? [],
+        });
+      } else if (editing) {
+        await api.users.updateStaff(editing, {
+          name: f.name.trim(),
+          email: f.email.trim(),
+          password: f.password.trim() || undefined,
+          active: current?.active ?? true,
+          eventIds: f.eventIds ?? [],
+        });
+      }
+      await hydrateFromApi();
+      notify('success', tr('Staff member saved.', 'Data staff disimpan.'));
+      setEditing(null);
+      reset();
+    } catch (err) {
+      notify('error', err instanceof ApiError ? err.message : tr('Failed to save staff member.', 'Gagal menyimpan data staff.'));
+    }
   };
 
   const toggleEvent = (id: string) => {
@@ -516,13 +539,36 @@ export function StaffManagement() {
         footer={
           <>
             <Button variant="outline" onClick={() => setEditing(null)}>{tr('Cancel', 'Batal')}</Button>
-            <Button onClick={handleSubmit(submit)}>{tr('Save', 'Simpan')}</Button>
+            <Button loading={isSubmitting} onClick={handleSubmit(submit)}>{tr('Save', 'Simpan')}</Button>
           </>
         }
       >
         <form className="space-y-4" noValidate onSubmit={handleSubmit(submit)}>
           <Field label={tr('Staff name', 'Nama staff')} error={errors.name?.message}><Input hasError={!!errors.name} {...register('name', { required: tr('Name is required', 'Nama wajib diisi') })} /></Field>
           <Field label="Email" error={errors.email?.message}><Input type="email" hasError={!!errors.email} {...register('email', { required: tr('Email is required', 'Email wajib diisi'), pattern: { value: /^\S+@\S+\.\S+$/, message: tr('Invalid email format', 'Format tidak valid') } })} /></Field>
+          <Field
+            label={editing === 'new' ? tr('Staff login password', 'Password login staff') : tr('New password (optional)', 'Password baru (opsional)')}
+            error={errors.password?.message}
+            hint={editing === 'new' ? tr('Minimum 8 characters for staff check-in login', 'Minimal 8 karakter untuk login staff check-in') : tr('Leave blank to keep current password', 'Kosongkan jika tidak ingin mengubah password')}
+          >
+            <Input
+              type="password"
+              autoComplete="new-password"
+              hasError={!!errors.password}
+              {...register('password', {
+                validate: (val) => {
+                  const trimmed = val.trim();
+                  if (editing === 'new' && trimmed.length < 8) {
+                    return tr('Password must be at least 8 characters', 'Password minimal 8 karakter');
+                  }
+                  if (editing !== 'new' && trimmed.length > 0 && trimmed.length < 8) {
+                    return tr('Password must be at least 8 characters', 'Password minimal 8 karakter');
+                  }
+                  return true;
+                },
+              })}
+            />
+          </Field>
           <div>
             <p className="label">{tr('Event access', 'Akses event')}</p>
             <div className="space-y-2">

@@ -112,13 +112,6 @@ function useGoogleRedirectCallback(onFinish: (user: SessionUser, token: string) 
   return processing;
 }
 
-const DEMO_ROLES: { id: Role; label: string; email: string; name: string }[] = [
-  { id: 'customer', label: 'Customer', email: 'rina@mail.com', name: 'Rina Pratama' },
-  { id: 'organizer', label: 'Organizer', email: 'dimas@nusantaralive.id', name: 'Dimas Pratama' },
-  { id: 'staff', label: 'Staff', email: 'sari@farnovix.id', name: 'Sari Wulandari' },
-  { id: 'admin', label: 'Admin', email: 'admin@farnovix.id', name: 'Admin Farnovix' },
-];
-
 /** Modal Verified beranimasi smooth saat OTP pendaftaran akun berhasil cocok. */
 function OtpVerifiedModal({
   open,
@@ -649,7 +642,6 @@ export function Login() {
   const { lang, tr } = useI18n();
 
   const initialRole = (params.get('role') as Role) || 'customer';
-  const [role, setRole] = useState<Role>(initialRole);
   const [showPw, setShowPw] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
@@ -657,14 +649,12 @@ export function Login() {
 
   const hasTurnstile = Boolean(getTurnstileSiteKey());
 
-  const defaultAccount = DEMO_ROLES.find((r) => r.id === initialRole) ?? DEMO_ROLES[0];
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<{ email: string; password: string }>({
-    defaultValues: { email: defaultAccount.email, password: '' },
+    defaultValues: { email: '', password: '' },
   });
 
   const from = (location.state as { from?: string } | null)?.from;
@@ -725,36 +715,6 @@ export function Login() {
             </Link>
           </>
         )
-      }
-      footer={
-        !otpChallenge ? (
-          <div className="rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 text-center">
-            <p className="text-[11px] font-medium text-slate-400">{tr('Quick demo account fill', 'Akses cepat akun demo')}</p>
-            <div className="mt-2 flex flex-wrap justify-center gap-1.5">
-              {DEMO_ROLES.map((r) => {
-                const active = role === r.id;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => {
-                      setRole(r.id);
-                      setValue('email', r.email);
-                      setValue('password', 'farnovix123');
-                    }}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                      active
-                        ? 'bg-brand-600 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : undefined
       }
     >
       {otpChallenge ? (
@@ -839,28 +799,22 @@ export function Login() {
 
           <GoogleAuthButton
             mode="signin"
-            role={role === 'organizer' ? 'organizer' : 'customer'}
+            role={initialRole === 'organizer' ? 'organizer' : 'customer'}
             locale={lang}
             fallbackLabel={tr('Continue with Google', 'Lanjutkan dengan Google')}
             onCredential={async (idToken) => {
               try {
                 const res = await api.auth.google({
                   idToken,
-                  role: role === 'organizer' ? 'organizer' : 'customer',
+                  role: initialRole === 'organizer' ? 'organizer' : 'customer',
                 });
                 finish(res.user, res.token);
               } catch (err) {
                 notify('error', err instanceof ApiError ? err.message : tr('Google sign-in failed.', 'Login Google gagal.'));
               }
             }}
-            onFallbackClick={async () => {
-              const base = DEMO_ROLES.find((r) => r.id === role) ?? DEMO_ROLES[0];
-              try {
-                const res = await api.auth.google({ email: base.email, name: base.name, role });
-                finish(res.user, res.token);
-              } catch (err) {
-                notify('error', err instanceof ApiError ? err.message : tr('Google sign-in is unavailable in this mode.', 'Login Google tidak tersedia di mode ini.'));
-              }
+            onFallbackClick={() => {
+              notify('error', tr('Google OAuth is not configured on this server.', 'Google OAuth belum dikonfigurasi pada server ini.'));
             }}
           />
         </>
@@ -1109,14 +1063,8 @@ export function Register() {
                 notify('error', err instanceof ApiError ? err.message : tr('Google sign-up failed.', 'Daftar dengan Google gagal.'));
               }
             }}
-            onFallbackClick={async () => {
-              const base = DEMO_ROLES.find((r) => r.id === role) ?? DEMO_ROLES[0];
-              try {
-                const res = await api.auth.google({ email: base.email, name: base.name, role });
-                finishRegister(res.user, res.token);
-              } catch (err) {
-                notify('error', err instanceof ApiError ? err.message : tr('Google sign-up is currently unavailable.', 'Daftar dengan Google tidak tersedia.'));
-              }
+            onFallbackClick={() => {
+              notify('error', tr('Google OAuth is not configured on this server.', 'Google OAuth belum dikonfigurasi pada server ini.'));
             }}
           />
 
