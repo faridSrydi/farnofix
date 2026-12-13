@@ -149,15 +149,17 @@ export function TurnstileWidget({
 
   return (
     <div className={`relative h-[65px] w-full overflow-hidden rounded-xl ${className}`}>
-      {!ready && (
-        <div
-          aria-hidden="true"
-          className="skeleton absolute inset-0 rounded-xl border border-slate-200/70"
-        />
-      )}
+      <div
+        aria-hidden="true"
+        className={`skeleton pointer-events-none absolute inset-0 rounded-xl border border-slate-200/70 transition-opacity duration-300 ${
+          ready ? 'opacity-0' : 'opacity-100'
+        }`}
+      />
       <div
         ref={containerRef}
-        className={`w-full transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute inset-0 flex items-center transition-opacity duration-300 ${
+          ready ? 'opacity-100' : 'opacity-0'
+        }`}
       />
     </div>
   );

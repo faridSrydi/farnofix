@@ -107,6 +107,7 @@ export function GoogleAuthButton({
   useEffect(() => {
     if (!clientId || !containerRef.current) return;
     let cancelled = false;
+    let fallbackTimer: number | null = null;
     setReady(false);
 
     void loadGoogleIdentityScript()
@@ -152,9 +153,17 @@ export function GoogleAuthButton({
           locale,
         });
 
-        window.requestAnimationFrame(() => {
+        // Tunggu sampai iframe tombol Google benar-benar selesai dimuat agar tidak ada kedip/hentakan
+        const iframe = container.querySelector('iframe');
+        const markReady = () => {
           if (!cancelled) setReady(true);
-        });
+        };
+        if (iframe) {
+          iframe.addEventListener('load', markReady, { once: true });
+          fallbackTimer = window.setTimeout(markReady, 1400);
+        } else {
+          fallbackTimer = window.setTimeout(markReady, 350);
+        }
       })
       .catch(() => {
         if (!cancelled) setReady(true);
@@ -162,6 +171,7 @@ export function GoogleAuthButton({
 
     return () => {
       cancelled = true;
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
     };
   }, [clientId, mode, role, locale]);
 
@@ -184,16 +194,18 @@ export function GoogleAuthButton({
   }
 
   return (
-    <div className="relative flex h-[44px] w-full items-center justify-center overflow-hidden rounded-xl">
-      {!ready && (
-        <div
-          aria-hidden="true"
-          className="skeleton absolute inset-0 rounded-xl border border-slate-200/70"
-        />
-      )}
+    <div className="relative h-[44px] w-full overflow-hidden rounded-xl">
+      <div
+        aria-hidden="true"
+        className={`skeleton pointer-events-none absolute inset-0 rounded-xl border border-slate-200/70 transition-opacity duration-300 ${
+          ready ? 'opacity-0' : 'opacity-100'
+        }`}
+      />
       <div
         ref={containerRef}
-        className={`flex w-full justify-center transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${
+          ready ? 'opacity-100' : 'opacity-0'
+        }`}
       />
     </div>
   );
