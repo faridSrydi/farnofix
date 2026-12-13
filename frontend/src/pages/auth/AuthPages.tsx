@@ -774,13 +774,14 @@ export function Login() {
               </div>
             </Field>
 
-            <div className="flex justify-end">
+            <div className="!mt-2 flex justify-end">
               <Link to="/forgot-password" className="text-xs font-medium text-brand-600 hover:underline">
                 {tr('Forgot password?', 'Lupa password?')}
               </Link>
             </div>
 
             <TurnstileWidget
+              className="!mt-3"
               onVerify={setTurnstileToken}
               onExpire={() => setTurnstileToken('')}
               onError={() => setTurnstileToken('')}

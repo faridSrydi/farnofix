@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 declare global {
   interface Window {
@@ -101,7 +101,6 @@ export function GoogleAuthButton({
   const containerRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
   callbackRef.current = onCredential;
-  const [ready, setReady] = useState(false);
 
   const clientId = getGoogleClientId();
   const useRedirect =
@@ -112,9 +111,6 @@ export function GoogleAuthButton({
   useEffect(() => {
     if (!clientId || !containerRef.current) return;
     let cancelled = false;
-    let settleTimer: number | null = null;
-    let fallbackTimer: number | null = null;
-    setReady(false);
 
     void loadGoogleIdentityScript()
       .then(() => {
@@ -125,7 +121,13 @@ export function GoogleAuthButton({
         container.innerHTML = '';
 
         const targetMode = mode === 'signup' ? 'register' : 'login';
-        const loginUri = `${window.location.origin}/api/v1/auth/google/redirect?mode=${targetMode}&role=${role}`;
+        // Simpan mode & role di cookie singkat (bukan di query string) agar login_uri
+        // 100% cocok persis dengan Authorized redirect URIs Google Cloud Console.
+        if (useRedirect) {
+          document.cookie = `fnx_google_ctx=${targetMode}:${role}; path=/; max-age=600; SameSite=Lax; Secure`;
+        }
+        const canonicalOrigin = window.location.origin.replace('://www.', '://');
+        const loginUri = `${canonicalOrigin}/api/v1/auth/google/redirect`;
 
         if (useRedirect) {
           window.google.accounts.id.initialize({
@@ -158,33 +160,13 @@ export function GoogleAuthButton({
           width,
           locale,
         });
-
-        // Tunggu iframe tombol Google selesai load + jeda singkat agar font/personalisasi stabil dulu sebelum fade-in
-        const reveal = () => {
-          if (!cancelled) setReady(true);
-        };
-        const iframe = container.querySelector('iframe');
-        if (iframe) {
-          iframe.addEventListener(
-            'load',
-            () => {
-              settleTimer = window.setTimeout(reveal, 220);
-            },
-            { once: true },
-          );
-          fallbackTimer = window.setTimeout(reveal, 1500);
-        } else {
-          fallbackTimer = window.setTimeout(reveal, 400);
-        }
       })
       .catch(() => {
-        if (!cancelled) setReady(true);
+        // script blocked offline — fallback gracefully
       });
 
     return () => {
       cancelled = true;
-      if (settleTimer !== null) window.clearTimeout(settleTimer);
-      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
     };
   }, [clientId, mode, redirectRoleKey, locale, useRedirect]);
 
@@ -207,19 +189,8 @@ export function GoogleAuthButton({
   }
 
   return (
-    <div ref={wrapperRef} className="relative flex min-h-[46px] w-full items-center justify-center overflow-visible py-0.5">
-      <div
-        aria-hidden="true"
-        className={`skeleton pointer-events-none absolute inset-x-0 top-1/2 h-[40px] -translate-y-1/2 border border-slate-200/80 transition-opacity duration-300 ease-out ${
-          ready ? 'opacity-0' : 'opacity-100'
-        }`}
-      />
-      <div
-        ref={containerRef}
-        className={`flex w-full items-center justify-center overflow-visible transition-opacity duration-300 ease-out ${
-          ready ? 'opacity-100' : 'opacity-0'
-        }`}
-      />
+    <div ref={wrapperRef} className="flex h-[44px] w-full items-center justify-center overflow-visible">
+      <div ref={containerRef} className="flex w-full justify-center" />
     </div>
   );
 }

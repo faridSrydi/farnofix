@@ -790,19 +790,40 @@ fn see_other_redirect(location: &str) -> Response {
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
+fn parse_google_ctx_cookie(headers: &axum::http::HeaderMap) -> (Option<String>, Option<String>) {
+    let raw = match headers.get(header::COOKIE).and_then(|v| v.to_str().ok()) {
+        Some(v) => v,
+        None => return (None, None),
+    };
+    for part in raw.split(';') {
+        if let Some(val) = part.trim().strip_prefix("fnx_google_ctx=") {
+            let mut segs = val.splitn(2, ':');
+            let mode = segs.next().map(str::to_string);
+            let role = segs.next().map(str::to_string);
+            return (mode, role);
+        }
+    }
+    (None, None)
+}
+
 /// Endpoint callback `ux_mode: 'redirect'` Google Identity Services untuk browser HP
-/// (mencegah layar blank putih di `accounts.google.com/gsi/transform`).
+/// (mencegah layar blank putih di `accounts.google.com/gsi/transform` & bebas `redirect_uri_mismatch`).
 pub async fn google_auth_redirect(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Query(q): Query<GoogleRedirectQuery>,
     Form(form): Form<GoogleRedirectForm>,
 ) -> Response {
-    let target_page = if q.mode.as_deref() == Some("register") {
+    let (cookie_mode, cookie_role) = parse_google_ctx_cookie(&headers);
+    let mode_val = q.mode.as_deref().or(cookie_mode.as_deref());
+    let role_val = q.role.as_deref().or(cookie_role.as_deref());
+
+    let target_page = if mode_val == Some("register") {
         "/register"
     } else {
         "/login"
     };
-    let role = match q.role.as_deref() {
+    let role = match role_val {
         Some("organizer") => Role::Organizer,
         _ => Role::Customer,
     };

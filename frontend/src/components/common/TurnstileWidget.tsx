@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 declare global {
   interface Window {
@@ -84,15 +84,12 @@ export function TurnstileWidget({
   const widgetIdRef = useRef<string | null>(null);
   const callbacksRef = useRef({ onVerify, onExpire, onError });
   callbacksRef.current = { onVerify, onExpire, onError };
-  const [ready, setReady] = useState(false);
 
   const siteKey = getTurnstileSiteKey();
 
   useEffect(() => {
     if (!siteKey || !containerRef.current) return;
     let cancelled = false;
-    let revealTimer: number | null = null;
-    setReady(false);
 
     void loadTurnstileScript()
       .then(() => {
@@ -102,28 +99,17 @@ export function TurnstileWidget({
           sitekey: siteKey,
           theme: 'light',
           size: 'flexible',
-          callback: (token) => {
-            setReady(true);
-            callbacksRef.current.onVerify(token);
-          },
+          callback: (token) => callbacksRef.current.onVerify(token),
           'expired-callback': () => callbacksRef.current.onExpire?.(),
-          'error-callback': () => {
-            setReady(true);
-            callbacksRef.current.onError?.();
-          },
+          'error-callback': () => callbacksRef.current.onError?.(),
         });
-        revealTimer = window.setTimeout(() => {
-          if (!cancelled) setReady(true);
-        }, 450);
       })
       .catch(() => {
-        if (!cancelled) setReady(true);
         callbacksRef.current.onError?.();
       });
 
     return () => {
       cancelled = true;
-      if (revealTimer !== null) window.clearTimeout(revealTimer);
       if (widgetIdRef.current && window.turnstile) {
         try {
           window.turnstile.remove(widgetIdRef.current);
@@ -148,19 +134,8 @@ export function TurnstileWidget({
   if (!siteKey) return null;
 
   return (
-    <div className={`relative min-h-[70px] w-full overflow-visible py-0.5 ${className}`}>
-      <div
-        aria-hidden="true"
-        className={`skeleton pointer-events-none absolute inset-x-0 top-0.5 h-[65px] border border-slate-200/80 transition-opacity duration-300 ease-out ${
-          ready ? 'opacity-0' : 'opacity-100'
-        }`}
-      />
-      <div
-        ref={containerRef}
-        className={`w-full overflow-visible transition-opacity duration-300 ease-out ${
-          ready ? 'opacity-100' : 'opacity-0'
-        }`}
-      />
+    <div className={`min-h-[65px] w-full overflow-visible ${className}`}>
+      <div ref={containerRef} className="w-full" />
     </div>
   );
 }

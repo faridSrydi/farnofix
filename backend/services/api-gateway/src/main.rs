@@ -209,6 +209,7 @@ async fn proxy_handler(State(state): State<GatewayState>, req: Request) -> Respo
         header::AUTHORIZATION,
         header::CONTENT_TYPE,
         header::ACCEPT,
+        header::COOKIE,
         HeaderName::from_static("idempotency-key"),
     ] {
         if let Some(val) = req_headers.get(&header_name) {
