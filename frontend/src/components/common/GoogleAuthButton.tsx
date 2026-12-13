@@ -207,16 +207,16 @@ export function GoogleAuthButton({
   }
 
   return (
-    <div ref={wrapperRef} className="relative h-[44px] w-full">
+    <div ref={wrapperRef} className="relative flex min-h-[46px] w-full items-center justify-center overflow-visible py-0.5">
       <div
         aria-hidden="true"
-        className={`skeleton pointer-events-none absolute inset-0 border border-slate-200/80 transition-opacity duration-300 ease-out ${
+        className={`skeleton pointer-events-none absolute inset-x-0 top-1/2 h-[40px] -translate-y-1/2 border border-slate-200/80 transition-opacity duration-300 ease-out ${
           ready ? 'opacity-0' : 'opacity-100'
         }`}
       />
       <div
         ref={containerRef}
-        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ease-out ${
+        className={`flex w-full items-center justify-center overflow-visible transition-opacity duration-300 ease-out ${
           ready ? 'opacity-100' : 'opacity-0'
         }`}
       />

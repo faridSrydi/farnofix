@@ -148,16 +148,16 @@ export function TurnstileWidget({
   if (!siteKey) return null;
 
   return (
-    <div className={`relative min-h-[68px] w-full ${className}`}>
+    <div className={`relative min-h-[70px] w-full overflow-visible py-0.5 ${className}`}>
       <div
         aria-hidden="true"
-        className={`skeleton pointer-events-none absolute inset-0 h-[66px] border border-slate-200/80 transition-opacity duration-300 ease-out ${
+        className={`skeleton pointer-events-none absolute inset-x-0 top-0.5 h-[65px] border border-slate-200/80 transition-opacity duration-300 ease-out ${
           ready ? 'opacity-0' : 'opacity-100'
         }`}
       />
       <div
         ref={containerRef}
-        className={`w-full transition-opacity duration-300 ease-out ${
+        className={`w-full overflow-visible transition-opacity duration-300 ease-out ${
           ready ? 'opacity-100' : 'opacity-0'
         }`}
       />
