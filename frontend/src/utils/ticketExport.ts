@@ -219,16 +219,25 @@ export async function renderTicketCanvas(input: TicketCardInput): Promise<HTMLCa
     ctx.fillText(truncate(ctx, f.value, colW), fx, fy + 22);
   });
 
-  // QR (tanpa frame, sama seperti di web)
+  // QR ISO/IEC 18004 dengan quiet zone 4 modul agar 100% bisa dipindai kamera / Staff Scanner
   const qrValue = ticket?.qrPayload ?? ticket?.ticketCode ?? tx.code;
   const matrix = buildQrMatrix(qrValue);
-  const cell = QR_SIZE / matrix.length;
+  const quiet = 4;
+  const totalModules = matrix.length + quiet * 2;
+  const cell = QR_SIZE / totalModules;
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(qrX, qrY, QR_SIZE, QR_SIZE);
   ctx.fillStyle = '#0f172a';
   matrix.forEach((row, y) =>
     row.forEach((on, x) => {
-      if (on) ctx.fillRect(qrX + x * cell, qrY + y * cell, cell + 0.4, cell + 0.4);
+      if (on) {
+        ctx.fillRect(
+          qrX + (x + quiet) * cell,
+          qrY + (y + quiet) * cell,
+          cell + 0.35,
+          cell + 0.35,
+        );
+      }
     }),
   );
 

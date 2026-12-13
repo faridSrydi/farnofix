@@ -65,6 +65,9 @@ pub struct EventDisplayMeta {
     pub city: Option<String>,
     pub start_date: Option<String>,
     pub time: Option<String>,
+    pub poster_from: Option<String>,
+    pub poster_to: Option<String>,
+    pub poster_image: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,6 +156,16 @@ pub fn generate_qr_png_bytes(payload: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+fn sanitize_hex_color<'a>(raw: Option<&'a str>, fallback: &'a str) -> &'a str {
+    let Some(s) = raw.map(str::trim) else {
+        return fallback;
+    };
+    let valid = (s.len() == 4 || s.len() == 7)
+        && s.starts_with('#')
+        && s.as_bytes()[1..].iter().all(|b| b.is_ascii_hexdigit());
+    if valid { s } else { fallback }
+}
+
 async fn fetch_event_meta(cfg: &EmailConfig, event_id: &str) -> EventDisplayMeta {
     if event_id.is_empty() {
         return EventDisplayMeta::default();
@@ -179,6 +192,9 @@ async fn fetch_event_meta(cfg: &EmailConfig, event_id: &str) -> EventDisplayMeta
         city: data.get("city").and_then(|v| v.as_str()).map(ToString::to_string),
         start_date: data.get("startDate").and_then(|v| v.as_str()).map(ToString::to_string),
         time: data.get("time").and_then(|v| v.as_str()).map(ToString::to_string),
+        poster_from: data.get("posterFrom").and_then(|v| v.as_str()).map(ToString::to_string),
+        poster_to: data.get("posterTo").and_then(|v| v.as_str()).map(ToString::to_string),
+        poster_image: data.get("posterImage").and_then(|v| v.as_str()).map(ToString::to_string),
     }
 }
 
@@ -210,22 +226,40 @@ pub fn render_ticket_issued_email(
         .title
         .as_deref()
         .unwrap_or("Event Farnovix");
-    let location_line = match (&event_meta.venue, &event_meta.city) {
-        (Some(v), Some(c)) if !v.is_empty() && !c.is_empty() => format!("{v}, {c}"),
-        (Some(v), _) if !v.is_empty() => v.clone(),
-        (_, Some(c)) if !c.is_empty() => c.clone(),
-        _ => "Lihat detail lokasi di halaman My Ticket".to_string(),
-    };
+    let city_upper = event_meta
+        .city
+        .as_deref()
+        .unwrap_or("FARNOVIX")
+        .to_ascii_uppercase();
+    let venue_line = event_meta
+        .venue
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .or_else(|| event_meta.city.as_deref().filter(|s| !s.is_empty()))
+        .unwrap_or("Lihat detail lokasi di halaman My Ticket");
     let schedule_line = match (&event_meta.start_date, &event_meta.time) {
-        (Some(d), Some(t)) if !d.is_empty() && !t.is_empty() => format!("{d} · {t}"),
+        (Some(d), Some(t)) if !d.is_empty() && !t.is_empty() => format!("{d} - {t}"),
         (Some(d), _) if !d.is_empty() => d.clone(),
         _ => "Sesuai jadwal acara".to_string(),
+    };
+
+    let poster_from = sanitize_hex_color(event_meta.poster_from.as_deref(), "#1d4ed8");
+    let poster_to = sanitize_hex_color(event_meta.poster_to.as_deref(), "#0f172a");
+    let header_bg_style = match event_meta.poster_image.as_deref().filter(|u| u.starts_with("https://") || u.starts_with("http://")) {
+        Some(url) => format!(
+            "background-color:{poster_from};background-image:linear-gradient(rgba(2,6,23,0.58),rgba(2,6,23,0.68)),url('{url}');background-size:cover;background-position:center;",
+            url = html_escape(url)
+        ),
+        None => format!(
+            "background-color:{poster_from};background-image:linear-gradient(135deg,{poster_from},{poster_to});"
+        ),
     };
 
     let tickets: Vec<IssuedTicketPayloadItem> = payload
         .get("tickets")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
+    let total_cards = tickets.len().min(20).max(1);
 
     let mut attachments: Vec<EmailAttachment> = Vec::new();
     let mut ticket_cards_html = String::new();
@@ -240,7 +274,7 @@ pub fn render_ticket_issued_email(
                     content_id: cid.clone(),
                 });
                 format!(
-                    r#"<img src="cid:{cid}" width="210" height="210" alt="QR Code {code}" style="display:block;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;padding:8px;" />"#,
+                    r#"<img src="cid:{cid}" width="136" height="136" alt="QR Code {code}" style="display:block;margin:0 auto;border-radius:8px;background:#ffffff;" />"#,
                     cid = html_escape(&cid),
                     code = html_escape(&item.ticket_code),
                 )
@@ -248,40 +282,87 @@ pub fn render_ticket_issued_email(
             Err(err) => {
                 tracing::warn!(ticket_code = %item.ticket_code, error = %err, "failed generating QR PNG for email");
                 format!(
-                    r#"<div style="padding:16px;border:1px dashed #94a3b8;border-radius:10px;font-family:monospace;font-size:13px;color:#0f172a;">{}</div>"#,
+                    r#"<div style="padding:12px;border:1px dashed #94a3b8;border-radius:8px;font-family:monospace;font-size:12px;color:#0f172a;">{}</div>"#,
                     html_escape(&item.ticket_code)
                 )
             }
         };
 
+        // Desain kartu E-Ticket disamakan 1:1 dengan kartu E-Ticket di web & PNG unduhan
         ticket_cards_html.push_str(&format!(
             r#"
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;overflow:hidden;">
               <tr>
-                <td style="padding:14px 18px;background:#f8fafc;border-bottom:1px dashed #cbd5e1;">
+                <td style="{header_bg_style}padding:20px;color:#ffffff;">
                   <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                     <tr>
-                      <td style="font-size:11px;font-weight:700;letter-spacing:0.6px;color:#1d4ed8;text-transform:uppercase;">E-TICKET #{num} · {tier}</td>
-                      <td align="right" style="font-family:monospace;font-size:12px;font-weight:700;color:#0f172a;">{code}</td>
+                      <td style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:rgba(255,255,255,0.85);">{city_upper}</td>
+                      <td align="right">
+                        <span style="display:inline-block;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;">Lunas</span>
+                      </td>
+                    </tr>
+                  </table>
+                  <div style="margin-top:6px;font-size:19px;line-height:1.3;font-weight:700;color:#ffffff;">{event_title}</div>
+                  <div style="margin-top:4px;font-size:13px;color:rgba(255,255,255,0.92);">{schedule_line}</div>
+                  <div style="margin-top:2px;font-size:13px;color:rgba(255,255,255,0.88);">{venue_line}</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:20px;background:#ffffff;">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                      <td valign="top" style="padding-right:16px;">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                          <tr>
+                            <td width="50%" valign="top" style="padding:0 10px 12px 0;">
+                              <div style="font-size:12px;color:#64748b;">Kode pesanan</div>
+                              <div style="margin-top:2px;font-family:monospace;font-size:13px;font-weight:700;color:#0f172a;">{order}</div>
+                            </td>
+                            <td width="50%" valign="top" style="padding:0 0 12px 0;">
+                              <div style="font-size:12px;color:#64748b;">Kategori</div>
+                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#0f172a;">{tier}</div>
+                            </td>
+                          </tr>
+                          <tr>
+                            <td width="50%" valign="top" style="padding:0 10px 12px 0;">
+                              <div style="font-size:12px;color:#64748b;">Pemegang tiket</div>
+                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#0f172a;">{attendee}</div>
+                            </td>
+                            <td width="50%" valign="top" style="padding:0 0 12px 0;">
+                              <div style="font-size:12px;color:#64748b;">Tiket ke</div>
+                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#0f172a;">{num} / {total_cards}</div>
+                            </td>
+                          </tr>
+                          <tr>
+                            <td colspan="2" valign="top" style="padding:0;">
+                              <div style="font-size:12px;color:#64748b;">Status</div>
+                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#047857;">Belum digunakan</div>
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                      <td width="144" valign="top" align="center">
+                        {qr_img_html}
+                        <div style="margin-top:6px;font-family:monospace;font-size:11px;color:#64748b;">{code}</div>
+                      </td>
                     </tr>
                   </table>
                 </td>
               </tr>
-              <tr>
-                <td align="center" style="padding:20px 18px 18px;">
-                  {qr_img_html}
-                  <div style="margin-top:14px;font-size:15px;font-weight:700;color:#0f172a;">{attendee}</div>
-                  <div style="margin-top:4px;font-family:monospace;font-size:12px;color:#475569;">Kode Tiket: {code}</div>
-                  <div style="margin-top:8px;font-size:11px;color:#64748b;">Tunjukkan QR Code ini kepada staf check-in di pintu masuk venue (berlaku 1x check-in).</div>
-                </td>
-              </tr>
             </table>
             "#,
-            num = idx + 1,
+            header_bg_style = header_bg_style,
+            city_upper = html_escape(&city_upper),
+            event_title = html_escape(event_title),
+            schedule_line = html_escape(&schedule_line),
+            venue_line = html_escape(venue_line),
+            order = html_escape(order),
             tier = html_escape(ticket_name),
-            code = html_escape(&item.ticket_code),
             attendee = html_escape(&item.attendee_name),
+            num = idx + 1,
+            total_cards = total_cards,
             qr_img_html = qr_img_html,
+            code = html_escape(&item.ticket_code),
         ));
     }
 
@@ -292,54 +373,35 @@ pub fn render_ticket_issued_email(
         r#"<!doctype html>
 <html lang="id">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f5f9;padding:24px 12px;">
+<body style="margin:0;padding:0;background:#f8fafc;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;padding:24px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;">
           <tr>
-            <td style="background:#1d4ed8;background-image:linear-gradient(135deg,#1d4ed8,#1e3a8a);padding:26px 24px;color:#ffffff;">
-              <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#bfdbfe;">FARNOVIX E-TICKET · PEMBAYARAN LUNAS</div>
-              <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;font-weight:800;color:#ffffff;">{event_title}</h1>
-              <div style="margin-top:10px;font-size:13px;color:#e0e7ff;">{schedule_line}</div>
-              <div style="margin-top:4px;font-size:13px;color:#e0e7ff;">{location_line}</div>
+            <td style="padding:22px 24px 14px;border-bottom:1px solid #f1f5f9;">
+              <div style="font-size:12px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:#1d4ed8;">FARNOVIX · E-TICKET RESMI</div>
+              <p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#334155;">
+                Halo <b>{buyer_name}</b>, pembayaran pesanan <b>{order}</b> ({qty}x {ticket_name}) telah terkonfirmasi lunas. Berikut E-Ticket QR resmi yang siap dipindai di lokasi acara:
+              </p>
             </td>
           </tr>
           <tr>
-            <td style="padding:22px 24px;">
-              <p style="margin:0;font-size:14px;line-height:1.6;color:#334155;">
-                Halo <b>{buyer_name}</b>, pembayaran pesanan kamu telah terkonfirmasi lunas. Berikut ringkasan pesanan beserta E-Ticket QR resmi yang siap dipindai di lokasi acara:
-              </p>
-
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;">
-                <tr>
-                  <td style="font-size:12px;color:#64748b;padding:4px 0;">Kode Pesanan</td>
-                  <td align="right" style="font-family:monospace;font-size:13px;font-weight:700;color:#0f172a;padding:4px 0;">{order}</td>
-                </tr>
-                <tr>
-                  <td style="font-size:12px;color:#64748b;padding:4px 0;">Kategori Tiket</td>
-                  <td align="right" style="font-size:13px;font-weight:600;color:#0f172a;padding:4px 0;">{qty}x {ticket_name}</td>
-                </tr>
-                <tr>
-                  <td style="font-size:12px;color:#64748b;padding:4px 0;">Status</td>
-                  <td align="right" style="font-size:12px;font-weight:700;color:#059669;padding:4px 0;">PAID · TERVERIFIKASI</td>
-                </tr>
-              </table>
-
+            <td style="padding:4px 24px 24px;">
               {ticket_cards_html}
 
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px;">
                 <tr>
                   <td align="center">
-                    <a href="{my_ticket_url}" target="_blank" rel="noreferrer" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:13px 26px;border-radius:12px;">
-                      Buka E-Ticket di My Ticket
+                    <a href="{my_ticket_url}" target="_blank" rel="noreferrer" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:12px 24px;border-radius:12px;">
+                      Buka &amp; Unduh E-Ticket di My Ticket
                     </a>
                   </td>
                 </tr>
               </table>
 
-              <p style="margin:20px 0 0;font-size:11.5px;line-height:1.6;color:#64748b;text-align:center;">
-                Setiap QR Code dilindungi tanda tangan kriptografi <b>HMAC-SHA256</b>. Mohon jaga kerahasiaan kode QR kamu dan jangan dibagikan ke pihak lain.
+              <p style="margin:18px 0 0;font-size:11.5px;line-height:1.6;color:#64748b;text-align:center;">
+                Setiap QR Code dilindungi tanda tangan kriptografi <b>HMAC-SHA256</b> dan berlaku 1x check-in. Jangan bagikan kode QR kamu ke pihak lain.
               </p>
             </td>
           </tr>
@@ -354,9 +416,6 @@ pub fn render_ticket_issued_email(
   </table>
 </body>
 </html>"#,
-        event_title = html_escape(event_title),
-        schedule_line = html_escape(&schedule_line),
-        location_line = html_escape(&location_line),
         buyer_name = html_escape(buyer_name),
         order = html_escape(order),
         qty = qty,

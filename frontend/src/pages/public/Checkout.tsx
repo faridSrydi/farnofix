@@ -10,7 +10,7 @@ import { useI18n } from '../../lib/i18n';
 import type { Attendee, Transaction, Voucher } from '../../types';
 import { activeTickets } from '../../utils';
 import { Button, EmptyState, Field, Input, Stepper } from '../../components/ui/primitives';
-import { QrCode as QrDummy } from '../../components/ui/QrCode';
+import { QrCode as TicketQrCode } from '../../components/ui/QrCode';
 import { CheckoutSkeleton } from '../../components/ui/Skeleton';
 import { AnimatedCheckoutIcon } from '../../components/home/AnimatedSectionIcon';
 
@@ -87,7 +87,7 @@ export default function Checkout() {
   const [openingSnap, setOpeningSnap] = useState(false);
   const [pendingTx, setPendingTx] = useState<Transaction | null>(null);
   const [order, setOrder] = useState<Transaction | null>(null);
-  const [issuedQr, setIssuedQr] = useState<string | null>(null);
+  const [issuedTickets, setIssuedTickets] = useState<Attendee[]>([]);
   const [secondsLeft, setSecondsLeft] = useState<number>(600);
   const [applied, setApplied] = useState<Voucher | null>(null);
   const [voucherError, setVoucherError] = useState('');
@@ -115,7 +115,7 @@ export default function Checkout() {
           const tickets = await api.tickets.byOrder(pendingTx.code).catch(() => []);
           const settled: Transaction = { ...pendingTx, status: 'paid' };
           placeOrder(settled, tickets);
-          setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? settled.code);
+          setIssuedTickets(tickets);
           setPendingTx(null);
           setOrder(settled);
           notify('success', tr('Payment confirmed via Midtrans webhook. Your e-ticket is ready!', 'Pembayaran terkonfirmasi via webhook Midtrans. E-ticket siap!'));
@@ -279,7 +279,7 @@ export default function Checkout() {
         if (charge.status === 'paid') {
           const tickets = await api.tickets.byOrder(booking.orderCode).catch(() => []);
           placeOrder(tx, tickets);
-          setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? tx.code);
+          setIssuedTickets(tickets);
           setOrder(tx);
           notify('success', tr('Free order confirmed instantly! Your e-ticket is ready.', 'Pesanan gratis langsung terkonfirmasi! E-ticket siap.'));
         } else {
@@ -327,7 +327,7 @@ export default function Checkout() {
     }));
     placeOrder(tx, newAttendees);
     if (applied) upsertVoucher({ ...applied, used: applied.used + 1 });
-    setIssuedQr(newAttendees[0]?.ticketCode ?? tx.code);
+    setIssuedTickets(newAttendees);
     setOrder(tx);
     setProcessing(false);
     notify('success', tr('Payment successful (simulation). Your e-ticket is ready.', 'Pembayaran berhasil (simulasi). E-ticket sudah tersedia.'));
@@ -347,7 +347,7 @@ export default function Checkout() {
                 const tickets = await api.tickets.byOrder(target.code).catch(() => []);
                 const settled: Transaction = { ...target, status: 'paid' };
                 placeOrder(settled, tickets);
-                setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? settled.code);
+                setIssuedTickets(tickets);
                 setPendingTx(null);
                 setOrder(settled);
                 notify('success', tr('Payment confirmed! Your QR e-ticket is ready.', 'Pembayaran lunas! E-ticket QR kamu sudah siap.'));
@@ -404,7 +404,7 @@ export default function Checkout() {
       const tickets = await api.tickets.byOrder(pendingTx.code).catch(() => []);
       const settled: Transaction = { ...pendingTx, status: 'paid' };
       placeOrder(settled, tickets);
-      setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? settled.code);
+      setIssuedTickets(tickets);
       setPendingTx(null);
       setOrder(settled);
       notify('success', tr('Midtrans webhook (SHA-512) verified! Your QR e-ticket has been issued.', 'Webhook Midtrans (SHA-512) diterima! E-ticket QR sudah diterbitkan.'));
@@ -523,15 +523,26 @@ export default function Checkout() {
             <p className="mt-1 break-all font-mono text-base font-bold tracking-wider sm:text-lg">{order.code}</p>
           </div>
           <div className="space-y-4 p-4 text-left sm:p-6">
-            <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
-              <div className="shrink-0">
-                <QrDummy value={issuedQr ?? order.code} size={96} />
-              </div>
-              <div className="min-w-0 text-sm">
-                <p className="font-bold text-slate-900">{event.title}</p>
-                <p className="text-slate-500">{formatDate(event.startDate)} - {event.venue}</p>
-                <p className="mt-1 text-slate-600">{order.qty} x {ticket?.name}</p>
-              </div>
+            <div className="min-w-0 text-sm">
+              <p className="font-bold text-slate-900">{event.title}</p>
+              <p className="text-slate-500">{formatDate(event.startDate)} - {event.venue}</p>
+              <p className="mt-1 text-slate-600">{order.qty} x {ticket?.name}</p>
+            </div>
+            <div className={`grid gap-3 ${issuedTickets.length > 1 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+              {(issuedTickets.length > 0 ? issuedTickets : [null]).map((t, i) => (
+                <div key={t?.id ?? `issued-${i}`} className="flex items-center gap-3.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="shrink-0">
+                    <TicketQrCode value={t?.qrPayload ?? t?.ticketCode ?? order.code} size={96} />
+                  </div>
+                  <div className="min-w-0 text-xs">
+                    <p className="font-semibold text-slate-900 truncate">{t?.name ?? order.buyerName}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-500 truncate">{t?.ticketCode ?? order.code}</p>
+                    <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                      {tr(`Ticket ${i + 1} / ${Math.max(1, issuedTickets.length)}`, `Tiket ${i + 1} / ${Math.max(1, issuedTickets.length)}`)}
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
             <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
               {tr('Your tickets are also saved in My Tickets. Show this QR Code at check-in.', 'Tiket juga tersimpan di My Ticket. Tunjukkan QR Code saat check-in.')}

@@ -1,60 +1,43 @@
-/** Menghasilkan matriks QR deterministik 25x25 yang dipakai konsisten di SVG dan Canvas E-Ticket. */
+import { useMemo } from 'react';
+import { encodeQrMatrix } from '../../utils/qrEncoder';
+
+/** Menghasilkan matriks QR ISO/IEC 18004 (EC Level M) yang identik dengan QR di email & dapat dipindai kamera. */
 export function buildQrMatrix(value: string): boolean[][] {
-  const n = 25;
-  let h = 2166136261;
-  for (const ch of value) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-
-  const matrix: boolean[][] = Array.from({ length: n }, () => Array<boolean>(n).fill(false));
-  const inFinder = (x: number, y: number) =>
-    (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
-
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      h ^= y * n + x;
-      h = Math.imul(h, 16777619) >>> 0;
-      if (!inFinder(x, y) && ((h >>> 9) & 1) === 1) {
-        matrix[y][x] = true;
-      }
-    }
-  }
-
-  const stampFinder = (ox: number, oy: number) => {
-    for (let dy = 0; dy < 7; dy++) {
-      for (let dx = 0; dx < 7; dx++) {
-        const border = dx === 0 || dx === 6 || dy === 0 || dy === 6;
-        const center = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
-        matrix[oy + dy][ox + dx] = border || center;
-      }
-    }
-  };
-
-  stampFinder(0, 0);
-  stampFinder(n - 7, 0);
-  stampFinder(0, n - 7);
-
-  return matrix;
+  return encodeQrMatrix(value);
 }
 
-/** QR Code deterministik dari sebuah string. */
+/**
+ * QR Code standar ISO/IEC 18004 (Error Correction M) lengkap dengan quiet zone 4 modul
+ * agar dapat langsung dipindai oleh Staff Scanner (`html5-qrcode`) maupun kamera HP.
+ */
 export function QrCode({ value, size = 180 }: { value: string; size?: number }) {
-  const matrix = buildQrMatrix(value);
-  const n = matrix.length;
-  const cells: JSX.Element[] = [];
-
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      if (matrix[y][x]) {
-        cells.push(<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#0f172a" />);
+  const { pathData, total } = useMemo(() => {
+    const matrix = encodeQrMatrix(value);
+    const quiet = 4;
+    const n = matrix.length;
+    const parts: string[] = [];
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        if (matrix[y][x]) {
+          parts.push(`M${x + quiet},${y + quiet}h1v1h-1z`);
+        }
       }
     }
-  }
+    return { pathData: parts.join(''), total: n + quiet * 2 };
+  }, [value]);
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${n} ${n}`} role="img" aria-label={`QR Code ${value}`} className="rounded-lg bg-white">
-      {cells}
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${total} ${total}`}
+      role="img"
+      aria-label={`QR Code ${value}`}
+      shapeRendering="crispEdges"
+      className="rounded-lg bg-white"
+    >
+      <rect width={total} height={total} fill="#ffffff" />
+      <path d={pathData} fill="#0f172a" />
     </svg>
   );
 }
