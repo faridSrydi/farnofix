@@ -1,0 +1,29 @@
+# Frontend
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+
+# Backend Rust & runtime logs/uploads
+backend/target/
+backend/logs/
+backend/uploads/
+
+# Environment & Secrets (NEVER commit secrets!)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# Vercel & OS
+.vercel
+.DS_Store
+Thumbs.db
+*.log
+
+# Benchmark run outputs
+benchmarks/results/*.json
+benchmarks/results/*.csv

@@ -1,0 +1,138 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; font-feature-settings: "cv11", "ss01"; }
+  @media (max-width: 767px) {
+    html { font-size: 14.5px; }
+    input, select, textarea { font-size: 16px; }
+  }
+  body { @apply bg-white text-ink-900 antialiased; }
+  h1, h2, h3, h4 { @apply tracking-[-0.03em]; }
+  ::selection { background: #1D4ED8; color: #fff; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-600 ring-offset-2 ring-offset-white; }
+  svg.lucide { stroke-width: 1.75; }
+}
+
+@layer components {
+  .container-x { @apply mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-10; }
+  .card {
+    @apply rounded-2xl border border-black/[0.06] bg-white shadow-soft;
+  }
+  .eyebrow { @apply inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-brand-700; }
+  .input {
+    @apply w-full rounded-xl border border-black/[0.1] bg-white px-3.5 py-2.5 text-[16px] text-ink-900 placeholder:text-ink-400 transition-[border-color,box-shadow] duration-300 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-600/10 disabled:bg-ink-100 md:text-sm;
+  }
+  .input-error { @apply border-rose-400 focus:border-rose-500 focus:ring-rose-500/15; }
+  .label { @apply mb-1.5 block text-sm font-medium text-ink-700; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+}
+
+@keyframes gradshift {
+  to { background-position: 200% center; }
+}
+
+@keyframes btn-shine {
+  0% {
+    mask-position: -200% 0;
+    -webkit-mask-position: -200% 0;
+  }
+  to {
+    mask-position: 200% 0;
+    -webkit-mask-position: 200% 0;
+  }
+}
+
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0));
+  mix-blend-mode: screen;
+  animation: btn-shine 3.2s ease-in-out infinite;
+  mask-image: linear-gradient(-75deg, #000 20%, transparent 40%, #000 60%);
+  mask-size: 200% 100%;
+  -webkit-mask-image: linear-gradient(-75deg, #000 20%, transparent 40%, #000 60%);
+  -webkit-mask-size: 200% 100%;
+  pointer-events: none;
+}
+
+.btn-shine__text {
+  position: relative;
+  display: inline-block;
+  mask-image: linear-gradient(-75deg, #000 20%, transparent 40%, #000 60%);
+  mask-size: 200% 100%;
+  -webkit-mask-image: linear-gradient(-75deg, #000 20%, transparent 40%, #000 60%);
+  -webkit-mask-size: 200% 100%;
+  animation: btn-shine 3.2s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes creator-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes qr-scanline {
+  0%, 100% {
+    transform: translateY(0%);
+  }
+  50% {
+    transform: translateY(420%);
+  }
+}
+
+.animate-creator-marquee {
+  animation: creator-marquee 26s linear infinite;
+}
+
+.animate-creator-marquee:hover {
+  animation-play-state: paused;
+}
+
+.animate-qr-scanline {
+  animation: qr-scanline 2.6s ease-in-out infinite;
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: #eef2f7;
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.72) 50%, rgba(255, 255, 255, 0) 100%);
+  animation: skeleton-shimmer 1.45s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after,
+  .animate-creator-marquee,
+  .animate-qr-scanline {
+    animation: none;
+  }
+  .skeleton::after {
+    display: none;
+  }
+}

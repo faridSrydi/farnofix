@@ -1,0 +1,689 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { motion, AnimatePresence } from 'framer-motion';
+import { CheckCircle2, Clock, Copy, CreditCard, ExternalLink, Landmark, QrCode, Wallet, Ticket, Tag, ShieldCheck, Loader2, Info, Minus, Plus } from 'lucide-react';
+import { useAppStore } from '../../store/useAppStore';
+import { api, ApiError, newIdempotencyKey } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
+import type { Attendee, Transaction, Voucher } from '../../types';
+import { activeTickets } from '../../utils';
+import { Button, EmptyState, Field, Input, Stepper } from '../../components/ui/primitives';
+import { QrCode as QrDummy } from '../../components/ui/QrCode';
+
+type FormValues = {
+  ticketId: string;
+  qty: number;
+  buyerName: string;
+  buyerEmail: string;
+  buyerPhone: string;
+  participantNames: string[];
+  method: 'qris' | 'va' | 'ewallet' | 'card';
+  agree: boolean;
+};
+
+const FIELDS_PER_STEP: (keyof FormValues)[][] = [['ticketId', 'qty'], ['buyerName', 'buyerEmail', 'buyerPhone'], [], ['method'], ['agree']];
+
+export default function Checkout() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const events = useAppStore((s) => s.events);
+  const apiOnline = useAppStore((s) => s.apiOnline);
+  const user = useAppStore((s) => s.user);
+  const vouchers = useAppStore((s) => s.vouchers);
+  const serviceFeePerTicket = useAppStore((s) => s.platformSettings.serviceFeePerTicket);
+  const placeOrder = useAppStore((s) => s.placeOrder);
+  const upsertVoucher = useAppStore((s) => s.upsertVoucher);
+  const notify = useAppStore((s) => s.notify);
+  const { tr, formatDate, formatPrice } = useI18n();
+
+  const STEPS = [
+    tr('Select Tickets', 'Pilih Tiket'),
+    tr('Buyer Info', 'Data Pembeli'),
+    tr('Attendees', 'Data Peserta'),
+    tr('Payment', 'Pembayaran'),
+    tr('Confirm', 'Konfirmasi'),
+  ];
+  const METHODS = [
+    { id: 'qris', label: 'QRIS', desc: tr('Scan with any e-wallet or mobile banking app', 'Scan dengan aplikasi e-wallet atau mobile banking'), icon: QrCode, name: 'QRIS' },
+    { id: 'va', label: 'Virtual Account', desc: tr('Bank transfer via Virtual Account number', 'Transfer ke nomor virtual account'), icon: Landmark, name: 'Virtual Account' },
+    { id: 'ewallet', label: 'E-Wallet', desc: tr('Pay instantly with your e-wallet balance', 'Bayar menggunakan saldo e-wallet'), icon: Wallet, name: 'E-Wallet' },
+    { id: 'card', label: tr('Credit Card', 'Kartu Kredit'), desc: 'Visa & Mastercard', icon: CreditCard, name: tr('Credit Card', 'Kartu Kredit') },
+  ] as const;
+
+  const event = events.find((e) => e.slug === params.get('event'));
+  const sellable = event ? activeTickets(event).filter((t) => t.quota > t.sold) : [];
+
+  const [step, setStep] = useState(0);
+  const [processing, setProcessing] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const [pendingTx, setPendingTx] = useState<Transaction | null>(null);
+  const [order, setOrder] = useState<Transaction | null>(null);
+  const [issuedQr, setIssuedQr] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number>(600);
+  const [applied, setApplied] = useState<Voucher | null>(null);
+  const [voucherError, setVoucherError] = useState('');
+  const [voucherInput, setVoucherInput] = useState('');
+  const idempotencyKeyRef = useRef<string>(newIdempotencyKey('ord'));
+
+  // Live countdown timer & webhook settlement polling during 2-step pending payment hold
+  useEffect(() => {
+    if (!pendingTx) return;
+    const calcRemaining = () => {
+      const target = pendingTx.expiresAt ? new Date(pendingTx.expiresAt).getTime() : Date.now() + 600_000;
+      return Math.max(0, Math.floor((target - Date.now()) / 1000));
+    };
+    setSecondsLeft(calcRemaining());
+
+    const tick = window.setInterval(() => {
+      setSecondsLeft(calcRemaining());
+    }, 1000);
+
+    const poll = window.setInterval(async () => {
+      if (!apiOnline) return;
+      try {
+        const pay = await api.payments.getByOrder(pendingTx.code);
+        if (pay.status === 'paid') {
+          const tickets = await api.tickets.byOrder(pendingTx.code).catch(() => []);
+          const settled: Transaction = { ...pendingTx, status: 'paid' };
+          placeOrder(settled, tickets);
+          setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? settled.code);
+          setPendingTx(null);
+          setOrder(settled);
+          notify('success', tr('Payment confirmed via Midtrans webhook. Your e-ticket is ready!', 'Pembayaran terkonfirmasi via webhook Midtrans. E-ticket siap!'));
+        }
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 3000);
+
+    return () => {
+      window.clearInterval(tick);
+      window.clearInterval(poll);
+    };
+  }, [pendingTx, apiOnline, placeOrder, notify, tr]);
+
+  const initialQty = Math.min(Math.max(Number(params.get('qty')) || 1, 1), 10);
+  const { register, handleSubmit, trigger, watch, getValues, setValue, formState: { errors } } = useForm<FormValues>({
+    defaultValues: {
+      ticketId: params.get('ticket') ?? sellable[0]?.id ?? '',
+      qty: initialQty,
+      buyerName: user?.name ?? '',
+      buyerEmail: user?.email ?? '',
+      buyerPhone: '',
+      participantNames: [],
+      method: 'qris',
+      agree: false,
+    },
+  });
+
+  if (!event) {
+    return (
+      <div className="container-x py-20">
+        <EmptyState
+          icon={Ticket}
+          title={tr('Please select an event first', 'Pilih event terlebih dahulu')}
+          text={tr('Your checkout cart is empty. Pick an event and ticket tier to purchase.', 'Keranjang checkout masih kosong. Pilih event dan tiket yang ingin kamu beli.')}
+          action={<Link to="/explore"><Button>{tr('Explore Events', 'Jelajahi Event')}</Button></Link>}
+        />
+      </div>
+    );
+  }
+
+  const ticketId = watch('ticketId');
+  const qty = Math.min(Math.max(Number(watch('qty')) || 1, 1), 10);
+  const method = watch('method');
+  const ticket = event.tickets.find((t) => t.id === ticketId);
+  const remaining = ticket ? Math.max(ticket.quota - ticket.sold, 0) : 0;
+  const maxQty = Math.max(1, Math.min(10, remaining));
+
+  const subtotal = (ticket?.price ?? 0) * qty;
+  const discount = applied
+    ? applied.type === 'percent' ? Math.floor((subtotal * applied.value) / 100) : Math.min(applied.value, subtotal)
+    : 0;
+  const fee = subtotal > 0 ? qty * serviceFeePerTicket : 0;
+  const total = Math.max(subtotal - discount, 0) + fee;
+
+  const next = async () => {
+    const ok = await trigger(FIELDS_PER_STEP[step]);
+    if (ok) setStep((s) => Math.min(s + 1, STEPS.length - 1));
+  };
+
+  const applyVoucher = () => {
+    const raw = voucherInput.trim().toUpperCase();
+    const found = vouchers.find(
+      (v) => v.code === raw && v.active && (v.eventId === 'all' || v.eventId === event.id) && v.used < v.quota,
+    );
+    if (!found) {
+      setApplied(null);
+      setVoucherError(tr('Voucher code is invalid, not applicable to this event, or exhausted.', 'Kode voucher tidak valid, tidak berlaku untuk event ini, atau sudah habis.'));
+      return;
+    }
+    setVoucherError('');
+    setApplied(found);
+    notify('success', tr(`Voucher ${found.code} applied successfully.`, `Voucher ${found.code} berhasil diterapkan.`));
+  };
+
+  const onSubmit = async (v: FormValues) => {
+    if (step < STEPS.length - 1) return next();
+    if (!ticket) return;
+    setProcessing(true);
+
+    const names = Array.from({ length: qty }, (_, i) =>
+      v.participantNames?.[i]?.trim() || (i === 0 ? v.buyerName : tr(`Attendee ${i + 1}`, `Peserta ${i + 1}`)),
+    );
+    const methodLabel = METHODS.find((m) => m.id === v.method)?.name ?? 'QRIS';
+
+    // Step 1 & 2 against live Rust API Gateway (Redis Lock Hold -> Midtrans / Mock Charge)
+    if (apiOnline) {
+      try {
+        const booking = await api.bookings.create(
+          {
+            ticketCategoryId: ticket.id,
+            qty,
+            buyerName: v.buyerName,
+            buyerEmail: v.buyerEmail,
+            buyerPhone: v.buyerPhone,
+            participantNames: names,
+            voucherCode: applied?.code,
+          },
+          idempotencyKeyRef.current,
+        );
+
+        const charge = await api.payments.charge(
+          {
+            bookingId: booking.id,
+            orderCode: booking.orderCode,
+            organizerId: booking.organizerId,
+            eventId: booking.eventId,
+            ticketCategoryId: booking.ticketCategoryId,
+            ticketName: booking.ticketName,
+            qty: booking.qty,
+            buyerName: booking.buyerName,
+            buyerEmail: booking.buyerEmail,
+            participants: booking.participants,
+            paymentMethod: v.method,
+            grossAmount: booking.total,
+            serviceFee: booking.fee,
+            expiresAt: booking.expiresAt,
+            paymentSignature: booking.paymentSignature,
+          },
+          `${idempotencyKeyRef.current}-pay`,
+        );
+
+        const tx: Transaction = {
+          id: booking.id,
+          code: booking.orderCode,
+          buyerName: booking.buyerName,
+          buyerEmail: booking.buyerEmail,
+          eventId: booking.eventId,
+          ticketId: booking.ticketCategoryId,
+          ticketName: booking.ticketName,
+          qty: booking.qty,
+          subtotal: booking.subtotal,
+          discount: booking.discount,
+          fee: booking.fee,
+          total: booking.total,
+          status: charge.status === 'cancelled' ? 'failed' : charge.status,
+          method: methodLabel,
+          createdAt: booking.createdAt,
+          provider: charge.provider,
+          paymentCode: charge.paymentCode,
+          paymentUrl: charge.paymentUrl,
+          snapToken: charge.snapToken,
+          expiresAt: charge.expiresAt,
+        };
+
+        if (charge.status === 'paid') {
+          const tickets = await api.tickets.byOrder(booking.orderCode).catch(() => []);
+          placeOrder(tx, tickets);
+          setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? tx.code);
+          setOrder(tx);
+          notify('success', tr('Free order confirmed instantly! Your e-ticket is ready.', 'Pesanan gratis langsung terkonfirmasi! E-ticket siap.'));
+        } else {
+          setPendingTx(tx);
+          notify('info', tr('Ticket quota held! Complete your payment before the timer expires.', 'Kuota tiket berhasil ditahan! Selesaikan pembayaran sebelum waktu habis.'));
+        }
+        setProcessing(false);
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status !== 0) {
+          notify('error', err.message);
+          setProcessing(false);
+          return;
+        }
+      }
+    }
+
+    // Fallback mulus saat preview statis tanpa backend menyala
+    await new Promise((r) => setTimeout(r, 900));
+    const code = `FNX-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const tx: Transaction = {
+      id: code, code,
+      buyerName: v.buyerName, buyerEmail: v.buyerEmail,
+      eventId: event.id, ticketId: ticket.id, ticketName: ticket.name,
+      qty, subtotal, discount, fee, total,
+      status: 'paid',
+      method: methodLabel,
+      createdAt: new Date().toISOString(),
+    };
+    const newAttendees: Attendee[] = names.map((name, i) => ({
+      id: `${code}-${i + 1}`,
+      name,
+      email: v.buyerEmail,
+      eventId: event.id,
+      ticketName: ticket.name,
+      orderCode: code,
+      ticketCode: `${code}-${String(i + 1).padStart(2, '0')}`,
+      paymentStatus: 'paid',
+      checkedIn: false,
+    }));
+    placeOrder(tx, newAttendees);
+    if (applied) upsertVoucher({ ...applied, used: applied.used + 1 });
+    setIssuedQr(newAttendees[0]?.ticketCode ?? tx.code);
+    setOrder(tx);
+    setProcessing(false);
+    notify('success', tr('Payment successful (simulation). Your e-ticket is ready.', 'Pembayaran berhasil (simulasi). E-ticket sudah tersedia.'));
+  };
+
+  const triggerMockSettlement = async () => {
+    if (!pendingTx) return;
+    setSettling(true);
+    try {
+      await api.payments.simulatePay(pendingTx.code);
+      // Wait briefly for RabbitMQ outbox -> ticket-service consumer to generate HMAC QR
+      await new Promise((r) => setTimeout(r, 700));
+      const tickets = await api.tickets.byOrder(pendingTx.code).catch(() => []);
+      const settled: Transaction = { ...pendingTx, status: 'paid' };
+      placeOrder(settled, tickets);
+      setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? settled.code);
+      setPendingTx(null);
+      setOrder(settled);
+      notify('success', tr('Midtrans webhook (SHA-512) verified! Your QR e-ticket has been issued.', 'Webhook Midtrans (SHA-512) diterima! E-ticket QR sudah diterbitkan.'));
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : tr('Failed to complete payment', 'Gagal menyelesaikan pembayaran'));
+    } finally {
+      setSettling(false);
+    }
+  };
+
+  if (pendingTx) {
+    const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+    const secs = String(secondsLeft % 60).padStart(2, '0');
+    return (
+      <div className="container-x py-8 sm:py-12">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="card mx-auto max-w-xl overflow-hidden">
+          <div className="bg-gradient-to-br from-brand-700 to-brand-900 px-5 py-6 text-white sm:px-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-brand-100">{tr('Awaiting Payment', 'Menunggu Pembayaran')}</p>
+                <h1 className="mt-1 text-xl font-semibold">{formatPrice(pendingTx.total)}</h1>
+              </div>
+              <div className="flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 font-mono text-sm font-bold">
+                <Clock className="h-4 w-4" />
+                <span>{mins}:{secs}</span>
+              </div>
+            </div>
+            <p className="mt-2 font-mono text-xs text-brand-100">{tr('Order Code', 'Kode Pesanan')}: {pendingTx.code} • {pendingTx.method}</p>
+          </div>
+          <div className="space-y-4 p-5 sm:p-6">
+            {pendingTx.paymentCode && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-xs font-medium text-slate-500">{tr('Virtual Account / Payment Code', 'Nomor Virtual Account / Kode Pembayaran')}</p>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <p className="truncate font-mono text-base font-bold text-slate-900">{pendingTx.paymentCode}</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={Copy}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(pendingTx.paymentCode ?? '');
+                      notify('info', tr('Payment code copied.', 'Kode pembayaran disalin.'));
+                    }}
+                  >
+                    {tr('Copy', 'Salin')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {pendingTx.provider === 'midtrans' && pendingTx.paymentUrl && (
+              <a
+                href={pendingTx.paymentUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span>{tr('Open Midtrans Snap Payment Page', 'Buka Halaman Bayar Midtrans Snap')}</span>
+              </a>
+            )}
+
+            {pendingTx.provider === 'mock' && (
+              <Button full size="lg" loading={settling} icon={ShieldCheck} onClick={triggerMockSettlement}>
+                {settling
+                  ? tr('Verifying Webhook...', 'Memverifikasi Webhook...')
+                  : tr('Confirm Payment Now (Midtrans Webhook Simulation)', 'Konfirmasi Bayar Sekarang (Simulasi Webhook Midtrans)')}
+              </Button>
+            )}
+
+            <p className="rounded-xl bg-sky-50 p-3 text-xs text-sky-900">
+              {tr(
+                'Your ticket quota is securely locked during the countdown. This page automatically checks payment status every 3 seconds.',
+                'Kuota tiketmu sedang dikunci aman selama batas waktu hitung mundur. Halaman ini otomatis memeriksa status pembayaran tiap 3 detik.',
+              )}
+            </p>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (order) {
+    return (
+      <div className="container-x py-8 sm:py-12">
+        <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="card mx-auto max-w-xl overflow-hidden text-center">
+          <div className="bg-gradient-to-br from-brand-600 to-brand-900 px-5 py-8 text-white sm:px-6 sm:py-10">
+            <CheckCircle2 className="mx-auto h-12 w-12 text-accent-300 sm:h-14 sm:w-14" />
+            <h1 className="mt-4 text-xl font-semibold sm:text-2xl">{tr('Order Confirmed!', 'Pesanan Berhasil!')}</h1>
+            <p className="mt-1 text-xs text-brand-100 sm:text-sm">{tr('Your order code', 'Kode pesanan kamu')}</p>
+            <p className="mt-1 break-all font-mono text-base font-bold tracking-wider sm:text-lg">{order.code}</p>
+          </div>
+          <div className="space-y-4 p-4 text-left sm:p-6">
+            <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
+              <div className="shrink-0">
+                <QrDummy value={issuedQr ?? order.code} size={96} />
+              </div>
+              <div className="min-w-0 text-sm">
+                <p className="font-bold text-slate-900">{event.title}</p>
+                <p className="text-slate-500">{formatDate(event.startDate)} - {event.venue}</p>
+                <p className="mt-1 text-slate-600">{order.qty} x {ticket?.name}</p>
+              </div>
+            </div>
+            <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+              {tr('Your tickets are also saved in My Tickets. Show this QR Code at check-in.', 'Tiket juga tersimpan di My Ticket. Tunjukkan QR Code saat check-in.')}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button full onClick={() => navigate('/my-ticket')}>{tr('View My Tickets', 'Lihat My Ticket')}</Button>
+              <Button full variant="outline" onClick={() => navigate('/')}>{tr('Back to Home', 'Kembali ke Beranda')}</Button>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container-x overflow-x-clip py-6 pb-28 sm:py-10 lg:pb-12">
+      <h1 className="mb-4 text-xl font-semibold text-slate-900 sm:mb-6 sm:text-3xl">{tr('Checkout', 'Checkout')}</h1>
+      {!user && (
+        <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-900 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:p-4 sm:text-sm">
+          <span className="flex items-start gap-2 sm:items-center">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 sm:mt-0" />{' '}
+            <span>{tr('You are checking out as a guest. Sign in to save tickets to My Tickets.', 'Kamu checkout sebagai tamu. Masuk untuk menyimpan tiket di My Ticket.')}</span>
+          </span>
+          <Link to="/login" className="shrink-0 font-bold text-sky-800 underline">{tr('Sign in now', 'Masuk sekarang')}</Link>
+        </div>
+      )}
+
+      {/* Ringkasan event ringkas di bagian atas khusus mobile */}
+      <div className="card mb-5 flex items-center gap-3.5 p-3.5 lg:hidden">
+        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl" style={{ background: `linear-gradient(135deg, ${event.posterFrom}, ${event.posterTo})` }}>
+          {event.posterImage && <img src={event.posterImage} alt={event.title} className="h-full w-full object-cover" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-1 text-sm font-bold text-slate-900">{event.title}</p>
+          <p className="mt-0.5 truncate text-xs text-slate-500">{formatDate(event.startDate)} • {event.city}</p>
+          <p className="mt-1 text-xs font-semibold text-brand-700">{ticket?.name ?? '-'} × {qty} • {formatPrice(total)}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3 lg:gap-8">
+        <form id="checkout-form" onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-2" noValidate>
+          <div className="card p-4 sm:p-6">
+            {/* Progress ringkas khusus mobile agar tidak melebar keluar layar */}
+            <div className="sm:hidden">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-brand-700">{tr(`Step ${step + 1} of ${STEPS.length}`, `Langkah ${step + 1} dari ${STEPS.length}`)}</span>
+                <span className="font-semibold text-slate-900">{STEPS[step]}</span>
+              </div>
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-brand-600 transition-all duration-300"
+                  style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+                />
+              </div>
+            </div>
+            <div className="hidden sm:block">
+              <Stepper steps={STEPS} current={step} />
+            </div>
+          </div>
+
+          <div className="card overflow-hidden p-4 sm:p-6">
+            <AnimatePresence mode="wait">
+              <motion.div key={step} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
+                {step === 0 && (
+                  <div className="space-y-5">
+                    <h2 className="text-base font-bold sm:text-lg">{tr('1. Select ticket category & quantity', '1. Pilih kategori dan jumlah tiket')}</h2>
+                    <div className="space-y-2.5">
+                      {event.tickets.map((t) => {
+                        const left = Math.max(t.quota - t.sold, 0);
+                        const disabled = !t.active || left === 0 || event.status === 'completed';
+                        return (
+                          <label key={t.id} className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3.5 transition sm:p-4 ${ticketId === t.id ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-500/20' : 'border-slate-200'} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}>
+                            <span className="flex min-w-0 items-center gap-3">
+                              <input type="radio" value={t.id} disabled={disabled} className="h-4 w-4 shrink-0 accent-brand-700" {...register('ticketId', { required: tr('Please select a ticket category', 'Pilih kategori tiket') })} />
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-semibold sm:text-base">{t.name}</span>
+                                <span className="text-xs text-slate-500">{left === 0 ? tr('Sold Out', 'Habis') : tr(`${left} tickets left`, `Sisa ${left} tiket`)}</span>
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right text-sm font-bold sm:text-base">{formatPrice(t.price)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {errors.ticketId && <p className="text-xs font-medium text-rose-600">{errors.ticketId.message}</p>}
+                    <Field label={tr('Ticket quantity', 'Jumlah tiket')} error={errors.qty?.message} hint={tr(`Maximum ${maxQty} tickets for this tier`, `Maksimal ${maxQty} tiket untuk kategori ini`)}>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setValue('qty', Math.max(1, qty - 1), { shouldValidate: true })}
+                          disabled={qty <= 1}
+                          aria-label={tr('Decrease quantity', 'Kurangi jumlah tiket')}
+                          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          <Minus className="h-4 w-4" />
+                        </button>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={maxQty}
+                          hasError={!!errors.qty}
+                          className="text-center font-semibold"
+                          {...register('qty', {
+                            valueAsNumber: true,
+                            required: tr('Quantity is required', 'Jumlah wajib diisi'),
+                            min: { value: 1, message: tr('Minimum 1 ticket', 'Minimal 1 tiket') },
+                            max: { value: maxQty, message: tr(`Maximum ${maxQty} tickets`, `Maksimal ${maxQty} tiket`) },
+                          })}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setValue('qty', Math.min(maxQty, qty + 1), { shouldValidate: true })}
+                          disabled={qty >= maxQty}
+                          aria-label={tr('Increase quantity', 'Tambah jumlah tiket')}
+                          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </Field>
+                  </div>
+                )}
+
+                {step === 1 && (
+                  <div className="space-y-4 sm:space-y-5">
+                    <h2 className="text-base font-bold sm:text-lg">{tr('2. Buyer details', '2. Data pembeli')}</h2>
+                    <Field label={tr('Full name', 'Nama lengkap')} error={errors.buyerName?.message}>
+                      <Input hasError={!!errors.buyerName} placeholder={tr('As shown on ID', 'Sesuai identitas')} {...register('buyerName', { required: tr('Name is required', 'Nama wajib diisi'), minLength: { value: 3, message: tr('Minimum 3 characters', 'Minimal 3 karakter') } })} />
+                    </Field>
+                    <Field label="Email" error={errors.buyerEmail?.message} hint={tr('Your e-ticket will be sent to this email', 'E-ticket akan dikirim ke email ini')}>
+                      <Input type="email" hasError={!!errors.buyerEmail} placeholder="name@email.com" {...register('buyerEmail', { required: tr('Email is required', 'Email wajib diisi'), pattern: { value: /^\S+@\S+\.\S+$/, message: tr('Invalid email format', 'Format email tidak valid') } })} />
+                    </Field>
+                    <Field label={tr('WhatsApp number', 'Nomor WhatsApp')} error={errors.buyerPhone?.message}>
+                      <Input inputMode="tel" hasError={!!errors.buyerPhone} placeholder="08xxxxxxxxxx" {...register('buyerPhone', { required: tr('Phone number is required', 'Nomor telepon wajib diisi'), pattern: { value: /^(08|\+62)\d{8,12}$/, message: tr('Use format 08xxxxxxxxxx', 'Gunakan format 08xxxxxxxxxx') } })} />
+                    </Field>
+                  </div>
+                )}
+
+                {step === 2 && (
+                  <div className="space-y-4 sm:space-y-5">
+                    <h2 className="text-base font-bold sm:text-lg">{tr('3. Attendee details', '3. Data peserta')}</h2>
+                    <p className="text-xs text-slate-500 sm:text-sm">{tr('Enter each attendee name for accurate ticket issuance. Leave blank to use the buyer name.', 'Isi nama setiap peserta agar tiket tercatat atas nama yang benar. Opsional: jika dikosongkan, nama pembeli digunakan.')}</p>
+                    {Array.from({ length: qty }, (_, i) => (
+                      <Field key={i} label={tr(`Attendee ${i + 1} name`, `Nama peserta ${i + 1}`)}>
+                        <Input placeholder={i === 0 ? tr('Same as buyer', 'Sama dengan pembeli') : tr(`Attendee ${i + 1}`, `Peserta ${i + 1}`)} {...register(`participantNames.${i}` as const)} />
+                      </Field>
+                    ))}
+                  </div>
+                )}
+
+                {step === 3 && (
+                  <div className="space-y-5 sm:space-y-6">
+                    <h2 className="text-base font-bold sm:text-lg">{tr('4. Payment method', '4. Pembayaran')}</h2>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {METHODS.map((m) => {
+                        const Icon = m.icon;
+                        const checked = method === m.id;
+                        return (
+                          <label key={m.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition sm:p-4 ${checked ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-500/20' : 'border-slate-200 hover:border-slate-300'}`}>
+                            <input type="radio" value={m.id} className="sr-only" {...register('method')} />
+                            <span className={`shrink-0 rounded-lg p-2 ${checked ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}><Icon className="h-5 w-5" /></span>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold text-slate-900 sm:text-base">{m.label}</span>
+                              <span className="text-xs text-slate-500">{m.desc}</span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {subtotal > 0 && (
+                      <div className="rounded-xl border border-dashed border-slate-300 p-3.5 sm:p-4">
+                        <p className="flex items-center gap-2 text-sm font-semibold"><Tag className="h-4 w-4 shrink-0 text-brand-700" /> {tr('Voucher code', 'Kode voucher')}</p>
+                        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                          <input id="voucher-input" className="input min-w-0 flex-1 uppercase" placeholder={tr('e.g. FARNO10', 'Contoh: FARNO10')} value={voucherInput} onChange={(e) => setVoucherInput(e.target.value)} />
+                          <Button type="button" variant="outline" className="shrink-0" onClick={applyVoucher}>{tr('Apply', 'Terapkan')}</Button>
+                        </div>
+                        {voucherError && <p className="mt-2 text-xs font-medium text-rose-600">{voucherError}</p>}
+                        {applied && <p className="mt-2 text-xs font-medium text-emerald-700">{tr(`Voucher ${applied.code} applied. You save ${formatPrice(discount)}.`, `Voucher ${applied.code} aktif. Hemat ${formatPrice(discount)}.`)}</p>}
+                        <p className="mt-2 text-xs text-slate-500">{tr('Try code: FARNO10 or HEMAT50K (Jakarta Jazz Night).', 'Coba kode: FARNO10 atau HEMAT50K (khusus Jakarta Jazz Night).')}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {step === 4 && (
+                  <div className="space-y-4 sm:space-y-5">
+                    <h2 className="text-base font-bold sm:text-lg">{tr('5. Order confirmation', '5. Konfirmasi pesanan')}</h2>
+                    <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                      <div className="min-w-0 rounded-xl bg-slate-50 p-3.5 sm:p-4">
+                        <dt className="text-xs text-slate-500 sm:text-sm">{tr('Buyer', 'Pembeli')}</dt>
+                        <dd className="mt-0.5 truncate font-semibold">{getValues('buyerName')}</dd>
+                        <dd className="break-all text-xs text-slate-500 sm:text-sm">{getValues('buyerEmail')}</dd>
+                      </div>
+                      <div className="min-w-0 rounded-xl bg-slate-50 p-3.5 sm:p-4">
+                        <dt className="text-xs text-slate-500 sm:text-sm">{tr('Payment method', 'Metode bayar')}</dt>
+                        <dd className="mt-0.5 font-semibold">{METHODS.find((m) => m.id === method)?.name}</dd>
+                      </div>
+                    </dl>
+                    <label className="flex items-start gap-3 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                      <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-700" {...register('agree', { validate: (v) => v || tr('Please accept the terms & conditions', 'Setujui syarat dan ketentuan') })} />
+                      <span>{tr('I agree to Farnovix ticket purchase terms & conditions and privacy policy.', 'Saya menyetujui syarat dan ketentuan pembelian tiket serta kebijakan privasi Farnovix.')}</span>
+                    </label>
+                    {errors.agree && <p className="text-xs font-medium text-rose-600">{errors.agree.message}</p>}
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+
+            <div className="mt-6 hidden items-center justify-between gap-3 border-t border-slate-100 pt-5 lg:flex">
+              <Button type="button" variant="ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>{tr('Back', 'Kembali')}</Button>
+              {step < STEPS.length - 1 ? (
+                <Button type="button" onClick={next}>{tr('Continue', 'Lanjut')}</Button>
+              ) : (
+                <Button type="submit" size="lg" loading={processing} icon={ShieldCheck}>
+                  {processing ? tr('Processing...', 'Memproses...') : `${tr('Pay', 'Bayar')} ${formatPrice(total)}`}
+                </Button>
+              )}
+            </div>
+          </div>
+        </form>
+
+        <aside className="min-w-0 lg:col-span-1">
+          <div className="card space-y-4 p-4 sm:p-6 lg:sticky lg:top-24">
+            <div className="flex gap-3.5 sm:gap-4">
+              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl" style={{ background: `linear-gradient(135deg, ${event.posterFrom}, ${event.posterTo})` }}>
+                {event.posterImage && <img src={event.posterImage} alt={event.title} className="h-full w-full object-cover" />}
+              </div>
+              <div className="min-w-0">
+                <p className="font-bold leading-snug text-slate-900">{event.title}</p>
+                <p className="mt-1 text-xs text-slate-500">{formatDate(event.startDate)} - {event.city}</p>
+              </div>
+            </div>
+            <div className="space-y-2 border-t border-slate-100 pt-4 text-sm">
+              <Row label={`${ticket?.name ?? '-'} x ${qty}`} value={formatPrice(subtotal)} />
+              {applied && <Row label={`Voucher ${applied.code}`} value={`- ${formatPrice(discount)}`} tone="emerald" />}
+              <Row label={tr('Service fee', 'Biaya layanan')} value={formatPrice(fee)} />
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+              <span className="font-semibold text-slate-700">Total</span>
+              <span className="text-lg font-semibold text-slate-900 sm:text-xl">{formatPrice(total)}</span>
+            </div>
+            {processing && (
+              <p className="flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {tr('Connecting to payment gateway...', 'Menghubungi payment gateway...')}</p>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Bar aksi tetap di bawah khusus mobile */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] backdrop-blur lg:hidden"
+        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      >
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500">{tr('Total payment', 'Total bayar')}</p>
+            <p className="truncate text-base font-bold text-slate-900">{formatPrice(total)}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {step > 0 && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setStep((s) => s - 1)}>
+                {tr('Back', 'Kembali')}
+              </Button>
+            )}
+            {step < STEPS.length - 1 ? (
+              <Button type="button" size="sm" className="px-5" onClick={next}>
+                {tr('Continue', 'Lanjut')}
+              </Button>
+            ) : (
+              <Button type="submit" form="checkout-form" size="sm" className="px-4" loading={processing} icon={ShieldCheck}>
+                {processing ? tr('Processing...', 'Proses...') : tr('Pay', 'Bayar')}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value, tone }: { label: string; value: string; tone?: 'emerald' }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <span className="min-w-0 text-slate-500">{label}</span>
+      <span className={`shrink-0 font-semibold ${tone === 'emerald' ? 'text-emerald-700' : 'text-slate-900'}`}>{value}</span>
+    </div>
+  );
+}

@@ -1,0 +1,46 @@
+# ==============================================================================
+# FARNOVIX Production Override (Hardened Port Bindings)
+# Keeps PostgreSQL, Redis, RabbitMQ, and internal microservices bound ONLY to
+# loopback (127.0.0.1) so they are never exposed to the public internet!
+# Public traffic enters ONLY through Caddy HTTPS -> 127.0.0.1:8080 (api-gateway).
+#
+# Usage on VPS:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# ==============================================================================
+
+services:
+  user-db:
+    ports: !override []
+  event-db:
+    ports: !override []
+  booking-db:
+    ports: !override []
+  payment-db:
+    ports: !override []
+  ticket-db:
+    ports: !override []
+  notification-db:
+    ports: !override []
+  redis:
+    ports: !override []
+  rabbitmq:
+    ports: !override
+      - "127.0.0.1:15672:15672"
+  user-service:
+    ports: !override []
+  event-service:
+    ports: !override []
+  booking-service:
+    ports: !override []
+  payment-service:
+    ports: !override []
+  ticket-service:
+    ports: !override []
+  notification-service:
+    ports: !override []
+  api-gateway:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+  frontend:
+    ports: !override
+      - "127.0.0.1:3000:80"

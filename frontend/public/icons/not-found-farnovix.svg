@@ -1,0 +1,239 @@
+<svg width="2560" height="1600" viewBox="0 0 640 400" shape-rendering="geometricPrecision" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Matching Farnovix F mascot electric sky-to-royal blue gradients -->
+    <linearGradient id="nfTopCrest" x1="115" y1="88" x2="255" y2="160" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BE3FF"/>
+      <stop offset="48%" stop-color="#35A4FF"/>
+      <stop offset="100%" stop-color="#1167F2"/>
+    </linearGradient>
+
+    <linearGradient id="nfMidTicket" x1="130" y1="150" x2="265" y2="255" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5CC5FF"/>
+      <stop offset="52%" stop-color="#2185FF"/>
+      <stop offset="100%" stop-color="#0B4FD1"/>
+    </linearGradient>
+
+    <linearGradient id="nf404Front" x1="270" y1="130" x2="540" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CC8FF"/>
+      <stop offset="55%" stop-color="#3B8EFF"/>
+      <stop offset="100%" stop-color="#1D63EB"/>
+    </linearGradient>
+
+    <linearGradient id="nf404Side" x1="270" y1="140" x2="550" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#163F9E"/>
+    </linearGradient>
+
+    <linearGradient id="nfCloud" x1="320" y1="60" x2="320" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E8F2FF"/>
+      <stop offset="100%" stop-color="#F5F9FF"/>
+    </linearGradient>
+
+    <linearGradient id="nfGround" x1="80" y1="325" x2="560" y2="325" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DCEBFF" stop-opacity="0.35"/>
+      <stop offset="50%" stop-color="#C6DFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#DCEBFF" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <linearGradient id="nfLens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <filter id="nfShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#1E3A8A" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <!-- ================= SOFT PASTEL BACKGROUND CLOUDS & GROUND ================= -->
+  <path
+    d="M110 315 C110 265 152 232 198 240 C216 175 278 130 348 134 C382 88 456 96 476 154 C520 158 552 194 548 242 C568 254 574 286 558 315 Z"
+    fill="url(#nfCloud)"
+  />
+  <!-- Soft floor oval -->
+  <ellipse cx="320" cy="322" rx="250" ry="20" fill="url(#nfGround)"/>
+
+  <!-- Background floating sparkles -->
+  <path d="M294 114 L297 123 L306 126 L297 129 L294 138 L291 129 L282 126 L291 123 Z" fill="#93C5FD"/>
+  <path d="M482 110 L484.5 117 L492 119.5 L484.5 122 L482 129 L479.5 122 L472 119.5 L479.5 117 Z" fill="#93C5FD"/>
+  <path d="M98 188 L100 194 L106 196 L100 198 L98 204 L96 198 L90 196 L96 194 Z" fill="#93C5FD"/>
+
+  <!-- ================= FLOATING QUESTION MARKS ABOVE MASCOT ================= -->
+  <g fill="#2563EB" stroke="#0C2A6E" stroke-width="2.5" stroke-linejoin="round">
+    <g transform="translate(210 28) rotate(-12)">
+      <path d="M4 16 C4 6 12 0 21 0 C30 0 36 6 36 14 C36 22 30 25 25 28 C22 30 22 33 22 36 H14 C14 29 15 26 20 23 C24 20 27 18 27 14 C27 10 24 8 20 8 C16 8 13 11 13 16 Z"/>
+      <circle cx="18" cy="46" r="5"/>
+    </g>
+    <g transform="translate(256 22) rotate(10) scale(0.84)">
+      <path d="M4 16 C4 6 12 0 21 0 C30 0 36 6 36 14 C36 22 30 25 25 28 C22 30 22 33 22 36 H14 C14 29 15 26 20 23 C24 20 27 18 27 14 C27 10 24 8 20 8 C16 8 13 11 13 16 Z"/>
+      <circle cx="18" cy="46" r="5"/>
+    </g>
+  </g>
+  <!-- Cute motion lines left of mascot head -->
+  <path d="M126 94 L116 74 M142 86 L138 66" stroke="#2563EB" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- ================= 3D "404" NUMBERS ================= -->
+  <g>
+    <!-- Back extrusion depth layer -->
+    <g fill="url(#nf404Side)" stroke="#0C2A6E" stroke-width="3.5" stroke-linejoin="round" transform="translate(8 6)">
+      <!-- 4 (left) -->
+      <path d="M326 156 H356 V246 H376 V274 H356 V310 H322 V274 H266 V248 L326 156 Z M322 246 V202 L294 246 H322 Z"/>
+      <!-- 0 (middle) -->
+      <path fill-rule="evenodd" d="M432 152 C469 152 492 186 492 233 C492 280 469 314 432 314 C395 314 372 280 372 233 C372 186 395 152 432 152 Z M432 182 C414 182 406 202 406 233 C406 264 414 284 432 284 C450 284 458 264 458 233 C458 202 450 182 432 182 Z"/>
+      <!-- 4 (right) -->
+      <path d="M554 156 H584 V246 H604 V274 H584 V310 H550 V274 H494 V248 L554 156 Z M550 246 V202 L522 246 H550 Z"/>
+    </g>
+
+    <!-- Front glossy face of 404 -->
+    <g fill="url(#nf404Front)" stroke="#0C2A6E" stroke-width="3.5" stroke-linejoin="round">
+      <!-- 4 (left) -->
+      <path d="M326 156 H356 V246 H376 V274 H356 V310 H322 V274 H266 V248 L326 156 Z M322 246 V202 L294 246 H322 Z"/>
+      <!-- 0 (middle) -->
+      <path fill-rule="evenodd" d="M432 152 C469 152 492 186 492 233 C492 280 469 314 432 314 C395 314 372 280 372 233 C372 186 395 152 432 152 Z M432 182 C414 182 406 202 406 233 C406 264 414 284 432 284 C450 284 458 264 458 233 C458 202 450 182 432 182 Z"/>
+      <!-- 4 (right) -->
+      <path d="M554 156 H584 V246 H604 V274 H584 V310 H550 V274 H494 V248 L554 156 Z M550 246 V202 L522 246 H550 Z"/>
+    </g>
+
+    <!-- Specular highlights on 404 -->
+    <path d="M332 168 V192 M408 172 C416 164 426 162 436 162 M560 168 V192" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- ================= FARNOVIX "F" MASCOT (100% consistent with ScreenCarousel mascot!) ================= -->
+  <g>
+    <!-- Legs (playful crossed stance like 404.png) -->
+    <path d="M180 242 C184 268 176 286 156 300" stroke="#0C2A6E" stroke-width="15" stroke-linecap="round"/>
+    <path d="M180 242 C184 268 176 286 156 300" stroke="#1D5CE0" stroke-width="10" stroke-linecap="round"/>
+
+    <path d="M162 246 C174 270 192 288 206 302" stroke="#0C2A6E" stroke-width="15" stroke-linecap="round"/>
+    <path d="M162 246 C174 270 192 288 206 302" stroke="#2575FC" stroke-width="10" stroke-linecap="round"/>
+
+    <!-- Sneakers (white + Farnovix blue soles) -->
+    <!-- Left shoe -->
+    <g transform="translate(116 290) rotate(-6)">
+      <path d="M6 18 C6 7 20 4 32 8 L46 15 C52 18 50 28 42 29 L12 29 C6 29 4 23 6 18 Z" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3"/>
+      <path d="M5 27 H48 V32 C48 34 46 35 44 35 H9 C7 35 5 34 5 32 Z" fill="#2563EB" stroke="#0C2A6E" stroke-width="2.5"/>
+      <path d="M22 12 L28 17" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+    <!-- Right shoe -->
+    <g transform="translate(186 292) rotate(6)">
+      <path d="M6 18 C6 7 20 4 32 8 L46 15 C52 18 50 28 42 29 L12 29 C6 29 4 23 6 18 Z" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3"/>
+      <path d="M5 27 H48 V32 C48 34 46 35 44 35 H9 C7 35 5 34 5 32 Z" fill="#2563EB" stroke="#0C2A6E" stroke-width="2.5"/>
+      <path d="M22 12 L28 17" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Left Arm raised scratching head (confused cute pose!) -->
+    <path d="M136 196 C100 188 94 148 118 132" stroke="#0C2A6E" stroke-width="15" stroke-linecap="round"/>
+    <path d="M136 196 C100 188 94 148 118 132" stroke="#2575FC" stroke-width="10" stroke-linecap="round"/>
+
+    <!-- Right Arm holding golden magnifying glass handle -->
+    <path d="M236 202 C254 214 268 214 274 208" stroke="#0C2A6E" stroke-width="15" stroke-linecap="round"/>
+    <path d="M236 202 C254 214 268 214 274 208" stroke="#2575FC" stroke-width="10" stroke-linecap="round"/>
+
+    <!-- F-SHAPED MASCOT BODY (tilted playfully -8deg) -->
+    <g transform="rotate(-8 186 176)">
+      <!-- Stem + Top Swoosh Crest -->
+      <path
+        d="M126 132
+           C126 104 146 92 174 90
+           L254 85
+           C272 84 278 102 264 115
+           C254 124 236 127 216 130
+           L170 137
+           C160 139 156 146 156 158
+           L156 238
+           C156 254 142 262 131 257
+           C121 252 119 240 120 225
+           Z"
+        fill="url(#nfTopCrest)"
+        stroke="#0C2A6E"
+        stroke-width="3.5"
+        stroke-linejoin="round"
+      />
+      <!-- Top crest highlight -->
+      <path d="M144 110 C155 101 172 98 194 97 L246 94" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="4.5" stroke-linecap="round"/>
+
+      <!-- Ticket-Shaped Face Body -->
+      <path
+        d="M142 152
+           C142 143 149 138 158 137
+           L256 128
+           C267 127 274 134 274 145
+           L274 166
+           A12 12 0 0 0 274 190
+           L274 206
+           C274 217 266 224 254 226
+           L156 238
+           C146 239 140 232 140 222
+           Z"
+        fill="url(#nfMidTicket)"
+        stroke="#0C2A6E"
+        stroke-width="3.5"
+        stroke-linejoin="round"
+      />
+      <!-- Signature Farnovix white curved groove -->
+      <path d="M144 162 C150 147 161 141 178 139 L254 132" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-opacity="0.92"/>
+
+      <!-- Expressive Cartoon Eyes (matching ScreenCarousel mascot!) -->
+      <!-- Left eye -->
+      <circle cx="182" cy="176" r="16" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.2"/>
+      <circle cx="185" cy="175" r="8.5" fill="#0F2557"/>
+      <circle cx="182" cy="171" r="3" fill="#FFFFFF"/>
+
+      <!-- Right eye (larger / magnified curiosity!) -->
+      <circle cx="226" cy="171" r="18" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.2"/>
+      <circle cx="229" cy="170" r="9.5" fill="#0F2557"/>
+      <circle cx="225" cy="166" r="3.5" fill="#FFFFFF"/>
+
+      <!-- Cute puzzled "o" / smiling surprised mouth -->
+      <ellipse cx="204" cy="204" rx="10" ry="12" fill="#FF3B57" stroke="#0C2A6E" stroke-width="3"/>
+      <ellipse cx="204" cy="205" rx="5" ry="6.5" fill="#5D0D25"/>
+
+      <!-- Signature Farnovix white 4-point sparkle on ticket cheek -->
+      <path d="M254 142 L257 151 L266 154 L257 157 L254 166 L251 157 L242 154 L251 151 Z" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Left White Glove scratching head -->
+    <g transform="translate(106 112) rotate(-18)">
+      <path d="M8 22 C2 12 10 2 22 4 C32 6 36 16 30 24 C34 30 28 38 18 38 L10 36 C4 34 4 26 8 22 Z" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M14 14 Q21 12 26 16" stroke="#93C5FD" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Golden Magnifying Glass held over right side (nod to Loket reference + Farnovix yellow #FFD233!) -->
+    <g transform="translate(206 124) rotate(12)">
+      <!-- Handle -->
+      <rect x="64" y="56" width="14" height="44" rx="7" transform="rotate(-38 71 78)" fill="#F59E0B" stroke="#0C2A6E" stroke-width="3.2"/>
+      <!-- Outer yellow rim -->
+      <circle cx="42" cy="40" r="34" fill="url(#nfLens)" stroke="#FFD233" stroke-width="10"/>
+      <circle cx="42" cy="40" r="39" fill="none" stroke="#0C2A6E" stroke-width="3"/>
+      <circle cx="42" cy="40" r="29" fill="none" stroke="#0C2A6E" stroke-width="2.5"/>
+      <!-- Lens diagonal glare -->
+      <path d="M24 28 C28 21 35 18 42 17" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Right White Glove gripping magnifying glass handle -->
+    <g transform="translate(254 196) rotate(22)">
+      <circle cx="14" cy="14" r="14" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.2"/>
+      <path d="M8 10 Q14 7 20 10 M8 16 Q14 13 20 16" stroke="#93C5FD" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- ================= EXTRA PROPS: FLOATING TICKET STUB & ORANGE CONE ================= -->
+  <!-- Little lost ticket stub on bottom-left -->
+  <g transform="translate(68 278) rotate(-14)">
+    <path
+      d="M4 0 H64 C66 0 68 2 68 4 V12 A5 5 0 0 0 68 22 V30 C68 32 66 34 64 34 H4 C2 34 0 32 0 30 V22 A5 5 0 0 0 0 12 V4 C0 2 2 0 4 0 Z"
+      fill="#FFFFFF"
+      stroke="#2563EB"
+      stroke-width="2.5"
+    />
+    <path d="M18 4 V30" stroke="#93C5FD" stroke-width="2" stroke-dasharray="3 3"/>
+    <path d="M44 9 L46 15 L52 17 L46 19 L44 25 L42 19 L36 17 L42 15 Z" fill="#3B82F6"/>
+  </g>
+
+  <!-- Small orange-and-white safety cone tilted on bottom-right -->
+  <g transform="translate(524 284) rotate(22)">
+    <polygon points="24,0 44,46 4,46" fill="#F97316" stroke="#0C2A6E" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="16,18 32,18 36,28 12,28" fill="#FFFFFF"/>
+    <rect x="0" y="44" width="48" height="9" rx="4" fill="#EA580C" stroke="#0C2A6E" stroke-width="3"/>
+  </g>
+</svg>

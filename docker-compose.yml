@@ -1,0 +1,438 @@
+name: farnovix
+
+# ==============================================================================
+# FARNOVIX Production & ISO/IEC 25010:2023 Evaluation Stack (16 Containers)
+# - 1 Frontend (Nginx + React Vite)
+# - 1 Rust API Gateway + 6 Independent Rust Microservices
+# - 6 Isolated PostgreSQL 16 Alpine Databases (Database-per-Service, RAM-tuned)
+# - 1 Redis 7 Alpine (Distributed Quota Locking + Read Cache, noeviction policy)
+# - 1 RabbitMQ 3.13 Management Alpine (Durable Event-Driven Messaging)
+# ==============================================================================
+
+x-postgres-common: &postgres-common
+  image: postgres:16-alpine
+  restart: unless-stopped
+  command: >
+    postgres
+    -c shared_buffers=32MB
+    -c work_mem=4MB
+    -c maintenance_work_mem=16MB
+    -c max_connections=50
+  networks:
+    - farnovix-net
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Six Isolated PostgreSQL Databases (Database-per-Service)
+  # ----------------------------------------------------------------------------
+  user-db:
+    <<: *postgres-common
+    container_name: farnovix-user-db
+    environment:
+      POSTGRES_USER: ${PG_USER:-farnovix}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-farnovix_secret}
+      POSTGRES_DB: farnovix_user_db
+    ports:
+      - "54321:5432"
+    volumes:
+      - user_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-farnovix} -d farnovix_user_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  event-db:
+    <<: *postgres-common
+    container_name: farnovix-event-db
+    environment:
+      POSTGRES_USER: ${PG_USER:-farnovix}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-farnovix_secret}
+      POSTGRES_DB: farnovix_event_db
+    ports:
+      - "54322:5432"
+    volumes:
+      - event_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-farnovix} -d farnovix_event_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  booking-db:
+    <<: *postgres-common
+    container_name: farnovix-booking-db
+    environment:
+      POSTGRES_USER: ${PG_USER:-farnovix}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-farnovix_secret}
+      POSTGRES_DB: farnovix_booking_db
+    ports:
+      - "54323:5432"
+    volumes:
+      - booking_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-farnovix} -d farnovix_booking_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  payment-db:
+    <<: *postgres-common
+    container_name: farnovix-payment-db
+    environment:
+      POSTGRES_USER: ${PG_USER:-farnovix}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-farnovix_secret}
+      POSTGRES_DB: farnovix_payment_db
+    ports:
+      - "54324:5432"
+    volumes:
+      - payment_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-farnovix} -d farnovix_payment_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ticket-db:
+    <<: *postgres-common
+    container_name: farnovix-ticket-db
+    environment:
+      POSTGRES_USER: ${PG_USER:-farnovix}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-farnovix_secret}
+      POSTGRES_DB: farnovix_ticket_db
+    ports:
+      - "54325:5432"
+    volumes:
+      - ticket_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-farnovix} -d farnovix_ticket_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  notification-db:
+    <<: *postgres-common
+    container_name: farnovix-notification-db
+    environment:
+      POSTGRES_USER: ${PG_USER:-farnovix}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-farnovix_secret}
+      POSTGRES_DB: farnovix_notification_db
+    ports:
+      - "54326:5432"
+    volumes:
+      - notification_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-farnovix} -d farnovix_notification_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # 2. Redis (Distributed Locking + TTL, noeviction so active locks never drop)
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: farnovix-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # 3. RabbitMQ (Durable Topic Exchange for Loose Coupling & Fault Isolation)
+  # ----------------------------------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: farnovix-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-farnovix}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-farnovix_secret}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 8s
+      timeout: 5s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # 4. Six Independent Rust Microservices
+  # ----------------------------------------------------------------------------
+  user-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BIN_NAME: user-service
+    container_name: farnovix-user-service
+    restart: unless-stopped
+    environment:
+      USER_SERVICE_PORT: 8081
+      APP_ENV: ${APP_ENV:-development}
+      ENABLE_SEED: ${ENABLE_SEED:-true}
+      ALLOW_MOCK_GOOGLE_AUTH: ${ALLOW_MOCK_GOOGLE_AUTH:-true}
+      USER_DATABASE_URL: postgres://${PG_USER:-farnovix}:${PG_PASSWORD:-farnovix_secret}@user-db:5432/farnovix_user_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-farnovix}:${RABBITMQ_PASS:-farnovix_secret}@rabbitmq:5672/%2f
+      JWT_SECRET: ${JWT_SECRET:-farnovix_super_secret_jwt_key_2026_iso25010}
+      RUST_LOG: info
+    ports:
+      - "8081:8081"
+    depends_on:
+      user-db:
+        condition: service_healthy
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  event-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BIN_NAME: event-service
+    container_name: farnovix-event-service
+    restart: unless-stopped
+    environment:
+      EVENT_SERVICE_PORT: 8082
+      APP_ENV: ${APP_ENV:-development}
+      ENABLE_SEED: ${ENABLE_SEED:-true}
+      EVENT_DATABASE_URL: postgres://${PG_USER:-farnovix}:${PG_PASSWORD:-farnovix_secret}@event-db:5432/farnovix_event_db
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-farnovix}:${RABBITMQ_PASS:-farnovix_secret}@rabbitmq:5672/%2f
+      JWT_SECRET: ${JWT_SECRET:-farnovix_super_secret_jwt_key_2026_iso25010}
+      UPLOAD_DIR: /app/uploads
+      RUST_LOG: info
+    ports:
+      - "8082:8082"
+    volumes:
+      - event_uploads:/app/uploads
+    depends_on:
+      event-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  booking-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BIN_NAME: booking-service
+    container_name: farnovix-booking-service
+    restart: unless-stopped
+    environment:
+      BOOKING_SERVICE_PORT: 8083
+      APP_ENV: ${APP_ENV:-development}
+      ENABLE_SEED: ${ENABLE_SEED:-true}
+      BOOKING_HMAC_SECRET: ${BOOKING_HMAC_SECRET:-farnovix_booking_hmac_secret_2026}
+      BOOKING_DATABASE_URL: postgres://${PG_USER:-farnovix}:${PG_PASSWORD:-farnovix_secret}@booking-db:5432/farnovix_booking_db
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-farnovix}:${RABBITMQ_PASS:-farnovix_secret}@rabbitmq:5672/%2f
+      JWT_SECRET: ${JWT_SECRET:-farnovix_super_secret_jwt_key_2026_iso25010}
+      LOCK_MODE: ${LOCK_MODE:-redis}
+      LOCK_TTL_MS: ${LOCK_TTL_MS:-5000}
+      LOCK_RETRY_MAX: ${LOCK_RETRY_MAX:-40}
+      BOOKING_HOLD_SECONDS: ${BOOKING_HOLD_SECONDS:-600}
+      RUST_LOG: info
+    ports:
+      - "8083:8083"
+    depends_on:
+      booking-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  payment-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BIN_NAME: payment-service
+    container_name: farnovix-payment-service
+    restart: unless-stopped
+    environment:
+      PAYMENT_SERVICE_PORT: 8084
+      BOOKING_HMAC_SECRET: ${BOOKING_HMAC_SECRET:-farnovix_booking_hmac_secret_2026}
+      PAYMENT_DATABASE_URL: postgres://${PG_USER:-farnovix}:${PG_PASSWORD:-farnovix_secret}@payment-db:5432/farnovix_payment_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-farnovix}:${RABBITMQ_PASS:-farnovix_secret}@rabbitmq:5672/%2f
+      JWT_SECRET: ${JWT_SECRET:-farnovix_super_secret_jwt_key_2026_iso25010}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+      MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:-SB-Mid-server-mock-key}
+      MIDTRANS_CLIENT_KEY: ${MIDTRANS_CLIENT_KEY:-SB-Mid-client-mock-key}
+      MIDTRANS_IS_PRODUCTION: ${MIDTRANS_IS_PRODUCTION:-false}
+      RUST_LOG: info
+    ports:
+      - "8084:8084"
+    depends_on:
+      payment-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  ticket-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BIN_NAME: ticket-service
+    container_name: farnovix-ticket-service
+    restart: unless-stopped
+    environment:
+      TICKET_SERVICE_PORT: 8085
+      TICKET_DATABASE_URL: postgres://${PG_USER:-farnovix}:${PG_PASSWORD:-farnovix_secret}@ticket-db:5432/farnovix_ticket_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-farnovix}:${RABBITMQ_PASS:-farnovix_secret}@rabbitmq:5672/%2f
+      JWT_SECRET: ${JWT_SECRET:-farnovix_super_secret_jwt_key_2026_iso25010}
+      QR_HMAC_SECRET: ${QR_HMAC_SECRET:-farnovix_qr_hmac_sha256_secret_2026}
+      RUST_LOG: info
+    ports:
+      - "8085:8085"
+    depends_on:
+      ticket-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8085/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  notification-service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BIN_NAME: notification-service
+    container_name: farnovix-notification-service
+    restart: unless-stopped
+    environment:
+      NOTIFICATION_SERVICE_PORT: 8086
+      NOTIFICATION_DATABASE_URL: postgres://${PG_USER:-farnovix}:${PG_PASSWORD:-farnovix_secret}@notification-db:5432/farnovix_notification_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-farnovix}:${RABBITMQ_PASS:-farnovix_secret}@rabbitmq:5672/%2f
+      JWT_SECRET: ${JWT_SECRET:-farnovix_super_secret_jwt_key_2026_iso25010}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Farnovix <onboarding@resend.dev>}
+      RUST_LOG: info
+    ports:
+      - "8086:8086"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8086/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 5. Rust API Gateway (Single Entry Point, Strict 3s Timeout, Stateless JWT)
+  # ----------------------------------------------------------------------------
+  api-gateway:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        BIN_NAME: api-gateway
+    container_name: farnovix-api-gateway
+    restart: unless-stopped
+    environment:
+      GATEWAY_PORT: 8080
+      UPSTREAM_TIMEOUT_MS: 3000
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
+      JWT_SECRET: ${JWT_SECRET:-farnovix_super_secret_jwt_key_2026_iso25010}
+      USER_SERVICE_URL: http://user-service:8081
+      EVENT_SERVICE_URL: http://event-service:8082
+      BOOKING_SERVICE_URL: http://booking-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      TICKET_SERVICE_URL: http://ticket-service:8085
+      NOTIFICATION_SERVICE_URL: http://notification-service:8086
+      RUST_LOG: info
+    ports:
+      - "8080:8080"
+    networks:
+      - farnovix-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 6. React Frontend (Nginx Alpine serving static build + /api reverse proxy)
+  # ----------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+    container_name: farnovix-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - farnovix-net
+
+networks:
+  farnovix-net:
+    driver: bridge
+
+volumes:
+  user_db_data:
+  event_db_data:
+  event_uploads:
+  booking_db_data:
+  payment_db_data:
+  ticket_db_data:
+  notification_db_data:
+  rabbitmq_data:

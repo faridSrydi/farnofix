@@ -1,0 +1,234 @@
+<svg width="1680" height="1440" viewBox="0 0 420 360" shape-rendering="geometricPrecision" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Vibrant electric sky-to-royal Farnovix blue that pops sharply over dark navy backgrounds -->
+    <linearGradient id="fBodyGrad" x1="130" y1="30" x2="365" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#70D4FF"/>
+      <stop offset="38%" stop-color="#2995FF"/>
+      <stop offset="78%" stop-color="#0D63F3"/>
+      <stop offset="100%" stop-color="#0842B8"/>
+    </linearGradient>
+
+    <linearGradient id="fTopCrest" x1="120" y1="32" x2="345" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A5E6FF"/>
+      <stop offset="45%" stop-color="#3AA8FF"/>
+      <stop offset="100%" stop-color="#136DF5"/>
+    </linearGradient>
+
+    <linearGradient id="fMidTicket" x1="150" y1="120" x2="385" y2="325" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60C7FF"/>
+      <stop offset="50%" stop-color="#2389FF"/>
+      <stop offset="100%" stop-color="#0B52D4"/>
+    </linearGradient>
+
+    <linearGradient id="lensBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.58"/>
+    </linearGradient>
+
+    <linearGradient id="lensRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#E11D48" stop-opacity="0.6"/>
+    </linearGradient>
+
+    <linearGradient id="popcornShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFCE3"/>
+      <stop offset="100%" stop-color="#FDE08D"/>
+    </linearGradient>
+
+    <filter id="softGlow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#07163B" flood-opacity="0.45"/>
+    </filter>
+
+    <clipPath id="bucketClip">
+      <path d="M24 234 L120 208 L138 354 L54 366 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- ================= MAIN FARNOVIX "F" MASCOT PEEKING FROM BOTTOM-RIGHT ================= -->
+  <g transform="rotate(-13 280 230)">
+    <!-- Outer soft sky-white rim behind character so silhouette pops on dark blue -->
+    <g>
+      <!-- Stem + Top Swoosh Crest of Farnovix "F" (matching 404.png logo character) -->
+      <path
+        d="M126 112
+           C126 64 160 44 206 42
+           L348 36
+           C378 35 388 64 366 86
+           C350 102 320 106 286 110
+           L202 120
+           C184 123 176 134 176 154
+           L176 346
+           C176 370 152 382 134 374
+           C118 366 114 346 116 320
+           Z"
+        fill="url(#fTopCrest)"
+        stroke="#B8ECFF"
+        stroke-width="3.5"
+        stroke-linejoin="round"
+      />
+
+      <!-- Glossy top highlight curve on F crest -->
+      <path
+        d="M156 76 C172 60 200 56 236 54 L334 50"
+        stroke="#FFFFFF"
+        stroke-opacity="0.65"
+        stroke-width="7"
+        stroke-linecap="round"
+      />
+
+      <!-- Ticket-Shaped Lower Face Body (Middle Bar of F, enlarged for peeking close-up) -->
+      <path
+        d="M152 146
+           C152 132 162 124 176 122
+           L362 106
+           C380 104 392 116 392 134
+           L392 184
+           A22 22 0 0 0 392 228
+           L392 318
+           C392 338 378 352 358 354
+           L174 366
+           C158 367 148 356 148 340
+           Z"
+        fill="url(#fMidTicket)"
+        stroke="#B8ECFF"
+        stroke-width="3.5"
+        stroke-linejoin="round"
+      />
+
+      <!-- Glossy white curved stripe cleanly tracing the signature 404.png F groove -->
+      <path
+        d="M150 156 C158 134 176 125 204 122 L354 109"
+        stroke="#FFFFFF"
+        stroke-width="7"
+        stroke-linecap="round"
+        stroke-opacity="0.92"
+      />
+    </g>
+
+    <!-- ================= BIG EXPRESSIVE EYES (peeking above & visible through 3D lenses!) ================= -->
+    <g>
+      <!-- Left eye white -->
+      <circle cx="226" cy="202" r="35" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="4.5"/>
+      <circle cx="225" cy="206" r="19" fill="#0F2557"/>
+      <circle cx="218" cy="197" r="6.5" fill="#FFFFFF"/>
+      <circle cx="233" cy="213" r="3" fill="#FFFFFF" fill-opacity="0.85"/>
+
+      <!-- Right eye white -->
+      <circle cx="318" cy="193" r="35" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="4.5"/>
+      <circle cx="316" cy="197" r="19" fill="#0F2557"/>
+      <circle cx="309" cy="188" r="6.5" fill="#FFFFFF"/>
+      <circle cx="324" cy="204" r="3" fill="#FFFFFF" fill-opacity="0.85"/>
+    </g>
+
+    <!-- ================= ICONIC WHITE 3D CINEMA GLASSES (open cutouts so eyes shine through!) ================= -->
+    <g>
+      <!-- Left temple arm -->
+      <path d="M178 206 L154 198" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+      <path d="M178 206 L154 198" stroke="#0C2A6E" stroke-width="2.5" stroke-linecap="round"/>
+
+      <!-- White glasses frame with hollow lens openings (even-odd fill rule!) -->
+      <path
+        fill-rule="evenodd"
+        d="M176 196
+           C175 186 182 180 192 179
+           L354 165
+           C364 164 371 170 372 180
+           L376 226
+           C377 238 369 246 357 247
+           L302 252
+           C292 253 285 247 282 238
+           L278 228
+           C276 222 270 223 268 229
+           L266 239
+           C264 249 257 256 247 257
+           L196 261
+           C184 262 176 255 175 243
+           Z
+           M194 195 L254 190 C258 190 261 193 261 197 L264 234 C264 238 261 241 257 241 L198 246 C194 246 191 243 191 239 L188 202 C188 198 190 195 194 195 Z
+           M292 186 L352 181 C356 181 359 184 359 188 L362 225 C362 229 359 232 355 232 L296 237 C292 237 289 234 289 230 L286 193 C286 189 288 186 292 186 Z"
+        fill="#FFFFFF"
+        stroke="#0C2A6E"
+        stroke-width="4.5"
+        stroke-linejoin="round"
+      />
+
+      <!-- Semi-transparent Left Blue 3D Lens (eyes clearly visible underneath!) -->
+      <path
+        d="M194 195 L254 190 C258 190 261 193 261 197 L264 234 C264 238 261 241 257 241 L198 246 C194 246 191 243 191 239 L188 202 C188 198 190 195 194 195 Z"
+        fill="url(#lensBlue)"
+      />
+      <path d="M198 210 L214 200" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round"/>
+
+      <!-- Semi-transparent Right Red 3D Lens (eyes clearly visible underneath!) -->
+      <path
+        d="M292 186 L352 181 C356 181 359 184 359 188 L362 225 C362 229 359 232 355 232 L296 237 C292 237 289 234 289 230 L286 193 C286 189 288 186 292 186 Z"
+        fill="url(#lensRed)"
+      />
+      <path d="M296 201 L312 191" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="5" stroke-linecap="round"/>
+    </g>
+
+    <!-- ================= AMAZED "O" MOUTH (like reference!) ================= -->
+    <g transform="rotate(-6 280 278)">
+      <!-- Outer coral/red lip ring -->
+      <ellipse cx="280" cy="278" rx="22" ry="30" fill="#FF3B57" stroke="#0C2A6E" stroke-width="4"/>
+      <!-- Dark inner open mouth -->
+      <ellipse cx="280" cy="279" rx="11" ry="17" fill="#5D0D25"/>
+      <!-- Tiny glossy lip highlight -->
+      <path d="M266 266 C268 260 273 257 278 256" stroke="#FF97A6" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- ================= SIGNATURE FARNOVIX WHITE SPARKLES ================= -->
+    <path
+      d="M366 116 L372 134 L390 140 L372 146 L366 164 L360 146 L342 140 L360 134 Z"
+      fill="#FFFFFF"
+    />
+    <path
+      d="M384 96 L387 105 L396 108 L387 111 L384 120 L381 111 L372 108 L381 105 Z"
+      fill="#FFFFFF"
+      fill-opacity="0.95"
+    />
+  </g>
+
+  <!-- ================= POPCORN BUCKET PEEKING UP ON LEFT SIDE ================= -->
+  <g>
+    <!-- Fluffy Buttered Popcorn Mound -->
+    <g fill="url(#popcornShade)" stroke="#F5C85B" stroke-width="2.5">
+      <circle cx="42" cy="222" r="14"/>
+      <circle cx="58" cy="204" r="16"/>
+      <circle cx="76" cy="196" r="17"/>
+      <circle cx="96" cy="202" r="15"/>
+      <circle cx="110" cy="214" r="13"/>
+      <circle cx="64" cy="220" r="14"/>
+      <circle cx="88" cy="216" r="15"/>
+      <circle cx="48" cy="234" r="12"/>
+    </g>
+    <!-- Fluffy popcorn butter accents -->
+    <g fill="#FBBF24" fill-opacity="0.55">
+      <circle cx="74" cy="195" r="4"/>
+      <circle cx="56" cy="208" r="3.5"/>
+      <circle cx="94" cy="205" r="3.5"/>
+      <circle cx="84" cy="218" r="3"/>
+    </g>
+
+    <!-- Classic Red & White Striped Cinema Bucket -->
+    <g clip-path="url(#bucketClip)">
+      <path d="M18 232 L126 204 L144 358 L48 370 Z" fill="#FFFFFF"/>
+      <polygon points="24,230 44,225 66,368 46,372" fill="#D92D46"/>
+      <polygon points="62,220 82,215 104,362 84,366" fill="#D92D46"/>
+      <polygon points="100,210 120,205 142,356 122,360" fill="#D92D46"/>
+    </g>
+    <!-- Bucket crisp border -->
+    <path d="M24 234 L120 208 L138 354 L54 366 Z" stroke="#9F1239" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- Cute White-Gloved Cartoon Hand Gripping the Bucket (matching 404.png gloves!) -->
+    <path
+      d="M52 332 C44 316 58 298 76 304 C88 308 92 320 84 330 C94 336 90 352 76 356 L58 358 C46 358 42 344 52 332 Z"
+      fill="#FFFFFF"
+      stroke="#0C2A6E"
+      stroke-width="4.5"
+      stroke-linejoin="round"
+    />
+    <!-- Glove finger crease -->
+    <path d="M62 324 Q72 320 80 326" stroke="#93C5FD" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,900 @@
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useAppStore } from '../../store/useAppStore';
+import { api, ApiError, type AuthOtpChallengeResponse } from '../../lib/api';
+import { useI18n } from '../../lib/i18n';
+import type { Role, SessionUser } from '../../types';
+import { dashboardPath } from '../../utils';
+import { Field, Input } from '../../components/ui/primitives';
+import { Logo } from '../../components/common/Logo';
+import { TurnstileWidget, getTurnstileSiteKey } from '../../components/common/TurnstileWidget';
+import { GoogleAuthButton } from '../../components/common/GoogleAuthButton';
+
+const DEMO_ROLES: { id: Role; label: string; email: string; name: string }[] = [
+  { id: 'customer', label: 'Customer', email: 'rina@mail.com', name: 'Rina Pratama' },
+  { id: 'organizer', label: 'Organizer', email: 'dimas@nusantaralive.id', name: 'Dimas Pratama' },
+  { id: 'staff', label: 'Staff', email: 'sari@farnovix.id', name: 'Sari Wulandari' },
+  { id: 'admin', label: 'Admin', email: 'admin@farnovix.id', name: 'Admin Farnovix' },
+];
+
+/** Panel Verifikasi 6-Digit Email OTP (auto-advance, paste 6 angka, countdown kirim ulang 60 detik). */
+function OtpVerifyPanel({
+  challenge,
+  onVerified,
+  onBack,
+  onUpdateChallenge,
+}: {
+  challenge: AuthOtpChallengeResponse;
+  onVerified: (user: SessionUser, token: string) => void;
+  onBack: () => void;
+  onUpdateChallenge: (next: AuthOtpChallengeResponse) => void;
+}) {
+  const { lang, tr } = useI18n();
+  const notify = useAppStore((s) => s.notify);
+  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(challenge.resendAfterSeconds || 60);
+  const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+
+  useEffect(() => {
+    inputsRef.current[0]?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setCooldown((c) => (c <= 1 ? 0 : c - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [cooldown]);
+
+  const submitCode = async (code: string) => {
+    if (code.length !== 6 || verifying) return;
+    setVerifying(true);
+    try {
+      const res = await api.auth.verifyOtp({
+        email: challenge.email,
+        code,
+        purpose: challenge.purpose,
+      });
+      onVerified(res.user, res.token);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : tr('OTP verification failed. Please try again.', 'Verifikasi OTP gagal. Silakan coba lagi.');
+      notify('error', msg);
+      setDigits(['', '', '', '', '', '']);
+      inputsRef.current[0]?.focus();
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleDigitChange = (idx: number, raw: string) => {
+    const clean = raw.replace(/\D/g, '');
+    if (!clean) {
+      const next = [...digits];
+      next[idx] = '';
+      setDigits(next);
+      return;
+    }
+    const next = [...digits];
+    if (clean.length > 1) {
+      for (let i = 0; i < 6 && i < clean.length; i += 1) {
+        next[i] = clean[i];
+      }
+      setDigits(next);
+      const focusIdx = Math.min(5, clean.length);
+      inputsRef.current[focusIdx]?.focus();
+      if (next.every(Boolean)) {
+        void submitCode(next.join(''));
+      }
+      return;
+    }
+    next[idx] = clean;
+    setDigits(next);
+    if (idx < 5) {
+      inputsRef.current[idx + 1]?.focus();
+    }
+    if (next.every(Boolean)) {
+      void submitCode(next.join(''));
+    }
+  };
+
+  const handleKeyDown = (idx: number, e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !digits[idx] && idx > 0) {
+      inputsRef.current[idx - 1]?.focus();
+    }
+    if (e.key === 'ArrowLeft' && idx > 0) {
+      inputsRef.current[idx - 1]?.focus();
+    }
+    if (e.key === 'ArrowRight' && idx < 5) {
+      inputsRef.current[idx + 1]?.focus();
+    }
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i += 1) {
+      next[i] = pasted[i];
+    }
+    setDigits(next);
+    inputsRef.current[Math.min(5, pasted.length)]?.focus();
+    if (pasted.length === 6) {
+      void submitCode(pasted);
+    }
+  };
+
+  const handleResend = async () => {
+    if (cooldown > 0 || resending) return;
+    setResending(true);
+    try {
+      const next = await api.auth.resendOtp({
+        email: challenge.email,
+        purpose: challenge.purpose,
+      });
+      onUpdateChallenge(next);
+      setCooldown(next.resendAfterSeconds || 60);
+      setDigits(['', '', '', '', '', '']);
+      inputsRef.current[0]?.focus();
+      notify('success', tr('A new OTP code has been sent to your email.', 'Kode OTP baru telah dikirim ke email kamu.'));
+    } catch (err) {
+      notify('error', err instanceof ApiError ? err.message : tr('Failed to resend OTP.', 'Gagal mengirim ulang OTP.'));
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const fullCode = digits.join('');
+
+  return (
+    <motion.div
+      key="otp-verify-step"
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24 }}
+      className="space-y-5"
+    >
+      <div className="rounded-xl border border-brand-100 bg-brand-50/70 p-4 text-center">
+        <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-brand-600 text-white shadow-sm">
+          <MailCheck className="h-5 w-5" />
+        </span>
+        <p className="mt-2.5 text-xs font-medium text-slate-600">
+          {tr('Enter the 6-digit verification code sent to', 'Masukkan kode verifikasi 6 digit yang dikirim ke')}
+        </p>
+        <p className="mt-0.5 truncate text-sm font-bold text-slate-900">{challenge.email}</p>
+        <p className="mt-1 text-[11px] text-slate-500">
+          {tr('Valid for 5 minutes · Check spam folder if not found', 'Berlaku 5 menit · Cek folder spam jika belum masuk')}
+        </p>
+      </div>
+
+      {/* Mode dev lokal (hanya tampil jika RESEND_API_KEY belum diset di server dev) */}
+      {challenge.devOtp && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+          <span className="flex items-center gap-1.5 font-medium">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>{tr('Local Dev OTP:', 'OTP Dev Lokal:')}</span>
+            <strong className="font-mono text-sm tracking-widest">{challenge.devOtp}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const arr = challenge.devOtp!.slice(0, 6).split('');
+              setDigits(arr);
+              void submitCode(challenge.devOtp!);
+            }}
+            className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+          >
+            {tr('Auto-fill', 'Isi otomatis')}
+          </button>
+        </div>
+      )}
+
+      {/* 6 Kotak Input Digit OTP */}
+      <div className="grid grid-cols-6 gap-2 sm:gap-2.5">
+        {digits.map((digit, idx) => (
+          <input
+            key={idx}
+            ref={(el) => {
+              inputsRef.current[idx] = el;
+            }}
+            type="text"
+            inputMode="numeric"
+            autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+            maxLength={6}
+            value={digit}
+            onChange={(e) => handleDigitChange(idx, e.target.value)}
+            onKeyDown={(e) => handleKeyDown(idx, e)}
+            onPaste={handlePaste}
+            aria-label={`OTP digit ${idx + 1}`}
+            className="h-12 w-full rounded-xl border border-slate-300 bg-white text-center font-mono text-lg font-extrabold text-slate-900 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:h-[52px] sm:text-xl"
+          />
+        ))}
+      </div>
+
+      <button
+        type="button"
+        disabled={fullCode.length !== 6 || verifying}
+        onClick={() => void submitCode(fullCode)}
+        className="flex h-11 w-full items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.99] disabled:opacity-60"
+      >
+        {verifying ? tr('Verifying...', 'Memverifikasi...') : tr('Verify & Continue', 'Verifikasi & Lanjutkan')}
+      </button>
+
+      <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1 font-medium text-slate-500 transition hover:text-slate-900"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>{tr('Change email', 'Ganti email')}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={cooldown > 0 || resending}
+          onClick={() => void handleResend()}
+          className="inline-flex items-center gap-1 font-semibold text-brand-600 transition hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`} />
+          <span>
+            {cooldown > 0
+              ? tr(`Resend in ${cooldown}s`, `Kirim ulang (${cooldown}d)`)
+              : tr('Resend OTP', 'Kirim ulang OTP')}
+          </span>
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
+/** Layout auth minimalis tanpa navbar & footer: logo di tengah atas, maskot kiri, card login/register kanan. */
+function AuthShell({
+  title,
+  subtitle,
+  children,
+  footer,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const { lang, tr } = useI18n();
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
+      {/* Header minimal: hanya logo di tengah atas */}
+      <header className="flex h-20 w-full shrink-0 items-center justify-center px-4">
+        <Logo />
+      </header>
+
+      {/* Main Content: Maskot di kiri, Card Login/Register tetap sama di kanan */}
+      <main className="mx-auto flex w-full max-w-[1000px] flex-1 items-center justify-center px-4 pb-12 pt-2 md:px-8">
+        <div className="grid w-full items-center gap-10 lg:grid-cols-[1fr_420px] lg:gap-14">
+          {/* Left: Matching Farnovix F Mascot */}
+          <motion.div
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.38, ease: 'easeOut' }}
+            className="hidden flex-col items-center text-center lg:flex"
+          >
+            <img
+              src="/icons/auth-mascot-farnovix.svg?v=2"
+              alt="Farnovix Mascot"
+              className="w-full max-w-[420px] select-none object-contain"
+            />
+            <h2 className="mt-2 text-xl font-extrabold tracking-tight text-[#11224E]">
+              {tr('Never miss your favorite live moments', 'Jangan lewatkan momen seru favoritmu')}
+            </h2>
+            <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-slate-500">
+              {tr(
+                'Sign in or create an account to book tickets faster, keep your QR e-tickets in one place, or host your own events.',
+                'Masuk atau daftar akun untuk pesan tiket lebih cepat, simpan e-ticket QR di satu tempat, atau selenggarakan event sendiri.',
+              )}
+            </p>
+          </motion.div>
+
+          {/* Right: Login / Register Card */}
+          <div className="mx-auto w-full max-w-[420px]">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="w-full rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft sm:p-8"
+            >
+              <div className="text-center">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
+                {subtitle && <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>}
+              </div>
+
+              <div className="mt-6">{children}</div>
+            </motion.div>
+
+            {footer && <div className="mt-5 w-full">{footer}</div>}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export function Login() {
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const user = useAppStore((s) => s.user);
+  const login = useAppStore((s) => s.login);
+  const notify = useAppStore((s) => s.notify);
+  const { lang, tr } = useI18n();
+
+  const initialRole = (params.get('role') as Role) || 'customer';
+  const [role, setRole] = useState<Role>(initialRole);
+  const [showPw, setShowPw] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const [otpChallenge, setOtpChallenge] = useState<AuthOtpChallengeResponse | null>(null);
+
+  const hasTurnstile = Boolean(getTurnstileSiteKey());
+
+  const defaultAccount = DEMO_ROLES.find((r) => r.id === initialRole) ?? DEMO_ROLES[0];
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    formState: { errors, isSubmitting },
+  } = useForm<{ email: string; password: string }>({
+    defaultValues: { email: defaultAccount.email, password: '' },
+  });
+
+  const from = (location.state as { from?: string } | null)?.from;
+  if (user) return <Navigate to={from ?? dashboardPath(user.role)} />;
+
+  const finish = (session: SessionUser, token: string) => {
+    login(session, token);
+    notify('success', tr(`Welcome back, ${session.name}!`, `Selamat datang, ${session.name}!`));
+    navigate(from ?? dashboardPath(session.role), { replace: true });
+  };
+
+  const onSubmit = async (v: { email: string; password: string }) => {
+    if (hasTurnstile && !turnstileToken) {
+      notify('error', tr('Please wait for Cloudflare security verification to finish.', 'Tunggu verifikasi keamanan Cloudflare selesai terlebih dahulu.'));
+      return;
+    }
+    try {
+      const res = await api.auth.login(v.email, v.password, turnstileToken || undefined);
+      if ('requiresOtp' in res && res.requiresOtp) {
+        setOtpChallenge(res);
+        notify('info', tr('OTP code sent to your email.', 'Kode OTP telah dikirim ke email kamu.'));
+        return;
+      }
+      finish(res.user, res.token);
+    } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((n) => n + 1);
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : tr('Unable to reach authentication server (user-service).', 'Gagal terhubung ke server autentikasi (user-service).');
+      notify('error', msg);
+    }
+  };
+
+  return (
+    <AuthShell
+      title={
+        otpChallenge
+          ? tr('Email verification', 'Verifikasi email')
+          : tr('Sign in to your account', 'Masuk ke akunmu')
+      }
+      subtitle={
+        otpChallenge ? (
+          tr('Protect your Farnovix account with 6-digit OTP', 'Lindungi akun Farnovix kamu dengan kode OTP 6 digit')
+        ) : (
+          <>
+            {tr("Don't have a Farnovix account?", 'Belum punya akun Farnovix?')}{' '}
+            <Link to="/register" className="font-semibold text-brand-600 hover:underline">
+              {tr('Sign up', 'Daftar')}
+            </Link>
+          </>
+        )
+      }
+      footer={
+        !otpChallenge ? (
+          <div className="rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 text-center">
+            <p className="text-[11px] font-medium text-slate-400">{tr('Quick demo account fill', 'Akses cepat akun demo')}</p>
+            <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+              {DEMO_ROLES.map((r) => {
+                const active = role === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setRole(r.id);
+                      setValue('email', r.email);
+                      setValue('password', 'farnovix123');
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                      active
+                        ? 'bg-brand-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      {otpChallenge ? (
+        <OtpVerifyPanel
+          challenge={otpChallenge}
+          onVerified={finish}
+          onUpdateChallenge={setOtpChallenge}
+          onBack={() => {
+            setOtpChallenge(null);
+            setTurnstileToken('');
+            setTurnstileReset((n) => n + 1);
+          }}
+        />
+      ) : (
+        <>
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <Field label="Email" error={errors.email?.message} htmlFor="login-email">
+              <Input
+                id="login-email"
+                type="email"
+                placeholder="nama@email.com"
+                hasError={!!errors.email}
+                {...register('email', {
+                  required: tr('Email is required', 'Email wajib diisi'),
+                  pattern: { value: /^\S+@\S+\.\S+$/, message: tr('Invalid email format', 'Format email tidak valid') },
+                })}
+              />
+            </Field>
+
+            <Field label="Password" error={errors.password?.message} htmlFor="login-password">
+              <div className="relative">
+                <Input
+                  id="login-password"
+                  type={showPw ? 'text' : 'password'}
+                  placeholder={tr('Enter your password', 'Masukkan password')}
+                  hasError={!!errors.password}
+                  className="pr-10"
+                  {...register('password', {
+                    required: tr('Password is required', 'Password wajib diisi'),
+                    minLength: { value: 6, message: tr('Minimum 6 characters', 'Minimal 6 karakter') },
+                  })}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? tr('Hide password', 'Sembunyikan password') : tr('Show password', 'Lihat password')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </Field>
+
+            <div className="flex justify-end">
+              <Link to="/forgot-password" className="text-xs font-medium text-brand-600 hover:underline">
+                {tr('Forgot password?', 'Lupa password?')}
+              </Link>
+            </div>
+
+            <TurnstileWidget
+              onVerify={setTurnstileToken}
+              onExpire={() => setTurnstileToken('')}
+              onError={() => setTurnstileToken('')}
+              resetSignal={turnstileReset}
+            />
+
+            <button
+              type="submit"
+              disabled={isSubmitting || (hasTurnstile && !turnstileToken)}
+              className="flex h-11 w-full items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.99] disabled:opacity-60"
+            >
+              {isSubmitting ? tr('Sending OTP...', 'Mengirim OTP...') : tr('Sign in', 'Masuk')}
+            </button>
+          </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs text-slate-400">{tr('or', 'atau')}</span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <GoogleAuthButton
+            mode="signin"
+            locale={lang}
+            fallbackLabel={tr('Continue with Google', 'Lanjutkan dengan Google')}
+            onCredential={async (idToken) => {
+              try {
+                const res = await api.auth.google({
+                  idToken,
+                  role: role === 'organizer' ? 'organizer' : 'customer',
+                });
+                finish(res.user, res.token);
+              } catch (err) {
+                notify('error', err instanceof ApiError ? err.message : tr('Google sign-in failed.', 'Login Google gagal.'));
+              }
+            }}
+            onFallbackClick={async () => {
+              const base = DEMO_ROLES.find((r) => r.id === role) ?? DEMO_ROLES[0];
+              try {
+                const res = await api.auth.google({ email: base.email, name: base.name, role });
+                finish(res.user, res.token);
+              } catch (err) {
+                notify('error', err instanceof ApiError ? err.message : tr('Google sign-in is unavailable in this mode.', 'Login Google tidak tersedia di mode ini.'));
+              }
+            }}
+          />
+        </>
+      )}
+    </AuthShell>
+  );
+}
+
+export function Register() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const user = useAppStore((s) => s.user);
+  const notify = useAppStore((s) => s.notify);
+  const login = useAppStore((s) => s.login);
+  const { lang, tr } = useI18n();
+
+  const [role, setRole] = useState<'customer' | 'organizer'>(
+    params.get('role') === 'organizer' ? 'organizer' : 'customer',
+  );
+  const [showPw, setShowPw] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const [otpChallenge, setOtpChallenge] = useState<AuthOtpChallengeResponse | null>(null);
+
+  const hasTurnstile = Boolean(getTurnstileSiteKey());
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors, isSubmitting },
+  } = useForm<{
+    name: string;
+    email: string;
+    password: string;
+    organizerName: string;
+  }>({
+    defaultValues: { name: '', email: '', password: '', organizerName: '' },
+  });
+
+  const typedName = watch('name') ?? '';
+  const showCredentials = typedName.trim().length > 0;
+
+  if (user) return <Navigate to={dashboardPath(user.role)} />;
+
+  const finishRegister = (session: SessionUser, token: string) => {
+    login(session, token);
+    notify('success', tr(`Account verified! Welcome, ${session.name}!`, `Akun terverifikasi! Selamat datang, ${session.name}!`));
+    navigate(dashboardPath(session.role), { replace: true });
+  };
+
+  const onSubmit = async (v: { name: string; email: string; password: string; organizerName: string }) => {
+    if (hasTurnstile && !turnstileToken) {
+      notify('error', tr('Please wait for Cloudflare security verification to finish.', 'Tunggu verifikasi keamanan Cloudflare selesai terlebih dahulu.'));
+      return;
+    }
+    try {
+      const res = await api.auth.register({
+        name: v.name,
+        email: v.email,
+        password: v.password,
+        role,
+        organizerName: role === 'organizer' ? v.organizerName || v.name : undefined,
+        turnstileToken: turnstileToken || undefined,
+      });
+      if ('requiresOtp' in res && res.requiresOtp) {
+        setOtpChallenge(res);
+        notify('info', tr('OTP code sent to your email to verify your account.', 'Kode OTP dikirim ke email kamu untuk verifikasi akun.'));
+        return;
+      }
+      finishRegister(res.user, res.token);
+    } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((n) => n + 1);
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : tr('Unable to reach authentication server (user-service).', 'Gagal terhubung ke server autentikasi (user-service).');
+      notify('error', msg);
+    }
+  };
+
+  return (
+    <AuthShell
+      title={
+        otpChallenge
+          ? tr('Verify your email', 'Verifikasi email kamu')
+          : tr('Create a Farnovix account', 'Buat akun Farnovix')
+      }
+      subtitle={
+        otpChallenge ? (
+          tr('One last step to activate your new account', 'Satu langkah lagi untuk mengaktifkan akun barumu')
+        ) : (
+          <>
+            {tr('Already have a Farnovix account?', 'Sudah punya akun Farnovix?')}{' '}
+            <Link to="/login" className="font-semibold text-brand-600 hover:underline">
+              {tr('Sign in', 'Masuk')}
+            </Link>
+          </>
+        )
+      }
+    >
+      {otpChallenge ? (
+        <OtpVerifyPanel
+          challenge={otpChallenge}
+          onVerified={finishRegister}
+          onUpdateChallenge={setOtpChallenge}
+          onBack={() => {
+            setOtpChallenge(null);
+            setTurnstileToken('');
+            setTurnstileReset((n) => n + 1);
+          }}
+        />
+      ) : (
+        <>
+          <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+            {([
+              { id: 'customer', label: tr('Ticket Buyer', 'Pembeli Tiket') },
+              { id: 'organizer', label: 'Event Creator' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setRole(tab.id)}
+                className={`rounded-lg py-2 text-xs font-semibold transition ${
+                  role === tab.id ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <Field label={tr('Full name', 'Nama lengkap')} error={errors.name?.message} htmlFor="reg-name">
+              <Input
+                id="reg-name"
+                placeholder={tr('Enter your full name', 'Masukkan nama lengkap')}
+                hasError={!!errors.name}
+                {...register('name', {
+                  required: tr('Full name is required', 'Nama lengkap wajib diisi'),
+                  minLength: { value: 3, message: tr('Minimum 3 characters', 'Minimal 3 karakter') },
+                })}
+              />
+            </Field>
+
+            {role === 'organizer' && (
+              <Field label={tr('Organization / Brand name', 'Nama organisasi / brand')} error={errors.organizerName?.message} htmlFor="reg-org">
+                <Input
+                  id="reg-org"
+                  placeholder={tr('e.g. Nusantara Live', 'Contoh: Kreasi Nusantara')}
+                  hasError={!!errors.organizerName}
+                  {...register('organizerName', { required: tr('Organization name is required', 'Nama organisasi wajib diisi') })}
+                />
+              </Field>
+            )}
+
+            <AnimatePresence initial={false}>
+              {showCredentials && (
+                <motion.div
+                  key="register-credentials"
+                  initial={{ opacity: 0, height: 0, y: -6 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: -6 }}
+                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                  className="space-y-4 overflow-hidden"
+                >
+                  <Field label="Email" error={errors.email?.message} htmlFor="reg-email">
+                    <Input
+                      id="reg-email"
+                      type="email"
+                      placeholder="name@email.com"
+                      hasError={!!errors.email}
+                      {...register('email', {
+                        required: tr('Email is required', 'Email wajib diisi'),
+                        pattern: { value: /^\S+@\S+\.\S+$/, message: tr('Invalid email format', 'Format email tidak valid') },
+                      })}
+                    />
+                  </Field>
+
+                  <Field label="Password" error={errors.password?.message} htmlFor="reg-password">
+                    <div className="relative">
+                      <Input
+                        id="reg-password"
+                        type={showPw ? 'text' : 'password'}
+                        placeholder={tr('Minimum 6 characters', 'Minimal 6 karakter')}
+                        hasError={!!errors.password}
+                        className="pr-10"
+                        {...register('password', {
+                          required: tr('Password is required', 'Password wajib diisi'),
+                          minLength: { value: 6, message: tr('Minimum 6 characters', 'Minimal 6 karakter') },
+                        })}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPw((v) => !v)}
+                        aria-label={showPw ? tr('Hide password', 'Sembunyikan password') : tr('Show password', 'Lihat password')}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      >
+                        {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </Field>
+
+                  <TurnstileWidget
+                    onVerify={setTurnstileToken}
+                    onExpire={() => setTurnstileToken('')}
+                    onError={() => setTurnstileToken('')}
+                    resetSignal={turnstileReset}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <button
+              type="submit"
+              disabled={isSubmitting || (showCredentials && hasTurnstile && !turnstileToken)}
+              className="flex h-11 w-full items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.99] disabled:opacity-60"
+            >
+              {isSubmitting ? tr('Sending OTP...', 'Mengirim OTP...') : tr('Sign Up', 'Daftar')}
+            </button>
+          </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs text-slate-400">{tr('or', 'atau')}</span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <GoogleAuthButton
+            mode="signup"
+            locale={lang}
+            fallbackLabel={tr('Sign up with Google', 'Daftar dengan Google')}
+            onCredential={async (idToken) => {
+              try {
+                const res = await api.auth.google({ idToken, role });
+                finishRegister(res.user, res.token);
+              } catch (err) {
+                notify('error', err instanceof ApiError ? err.message : tr('Google sign-up failed.', 'Daftar dengan Google gagal.'));
+              }
+            }}
+            onFallbackClick={async () => {
+              const base = DEMO_ROLES.find((r) => r.id === role) ?? DEMO_ROLES[0];
+              try {
+                const res = await api.auth.google({ email: base.email, name: base.name, role });
+                finishRegister(res.user, res.token);
+              } catch (err) {
+                notify('error', err instanceof ApiError ? err.message : tr('Google sign-up is currently unavailable.', 'Daftar dengan Google tidak tersedia.'));
+              }
+            }}
+          />
+
+          <p className="mt-5 text-center text-[11px] leading-relaxed text-slate-400">
+            {tr('By signing up, you agree to Farnovix’s ', 'Dengan mendaftar, kamu menyetujui ')}
+            <Link to="/terms" className="font-medium text-brand-600 hover:underline">
+              {tr('Terms & Conditions', 'Syarat & Ketentuan')}
+            </Link>
+            {tr(' and ', ' serta ')}
+            <Link to="/privacy" className="font-medium text-brand-600 hover:underline">
+              {tr('Privacy Policy', 'Kebijakan Privasi')}
+            </Link>
+            {tr('.', ' Farnovix.')}
+          </p>
+        </>
+      )}
+    </AuthShell>
+  );
+}
+
+export function ForgotPassword() {
+  const [sent, setSent] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const notify = useAppStore((s) => s.notify);
+  const { lang, tr } = useI18n();
+  const hasTurnstile = Boolean(getTurnstileSiteKey());
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<{ email: string }>();
+
+  const onSubmit = async (v: { email: string }) => {
+    if (hasTurnstile && !turnstileToken) {
+      notify('error', tr('Please wait for Cloudflare security verification to finish.', 'Tunggu verifikasi keamanan Cloudflare selesai terlebih dahulu.'));
+      return;
+    }
+    try {
+      await api.auth.forgotPassword(v.email, turnstileToken || undefined);
+      setSent(true);
+    } catch (err) {
+      setTurnstileToken('');
+      setTurnstileReset((n) => n + 1);
+      notify('error', err instanceof ApiError ? err.message : tr('Failed to send reset link.', 'Gagal mengirim tautan reset.'));
+    }
+  };
+
+  return (
+    <AuthShell
+      title={tr('Forgot password?', 'Lupa password?')}
+      subtitle={tr('Enter your registered email to receive a password reset link.', 'Masukkan email terdaftar untuk menerima tautan reset password.')}
+    >
+      {sent ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center">
+          <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" />
+          <p className="mt-3 text-sm font-bold text-emerald-900">{tr('Reset link sent', 'Tautan reset dikirim')}</p>
+          <p className="mt-1 text-xs text-emerald-800">
+            {tr('Check your email inbox in a few minutes.', 'Periksa kotak masuk email kamu dalam beberapa menit.')}
+          </p>
+          <Link
+            to="/login"
+            className="mt-4 inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            {tr('Back to Sign in', 'Kembali ke Masuk')}
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <Field label={tr('Registered email', 'Email terdaftar')} error={errors.email?.message} htmlFor="forgot-email">
+            <Input
+              id="forgot-email"
+              type="email"
+              placeholder="name@email.com"
+              hasError={!!errors.email}
+              {...register('email', {
+                required: tr('Email is required', 'Email wajib diisi'),
+                pattern: { value: /^\S+@\S+\.\S+$/, message: tr('Invalid email format', 'Format email tidak valid') },
+              })}
+            />
+          </Field>
+
+          <TurnstileWidget
+            onVerify={setTurnstileToken}
+            onExpire={() => setTurnstileToken('')}
+            onError={() => setTurnstileToken('')}
+            resetSignal={turnstileReset}
+          />
+
+          <button
+            type="submit"
+            disabled={isSubmitting || (hasTurnstile && !turnstileToken)}
+            className="flex h-11 w-full items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.99] disabled:opacity-60"
+          >
+            {isSubmitting ? tr('Sending...', 'Mengirim...') : tr('Send reset link', 'Kirim tautan reset')}
+          </button>
+
+          <Link
+            to="/login"
+            className="flex items-center justify-center gap-1.5 pt-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> {tr('Back to Sign in', 'Kembali ke Masuk')}
+          </Link>
+        </form>
+      )}
+    </AuthShell>
+  );
+}

@@ -1,0 +1,253 @@
+<svg width="2080" height="1680" viewBox="0 0 520 420" shape-rendering="geometricPrecision" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Matching Farnovix F mascot electric sky-to-royal blue gradients -->
+    <linearGradient id="ctTopCrest" x1="148" y1="68" x2="306" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BE3FF"/>
+      <stop offset="48%" stop-color="#35A4FF"/>
+      <stop offset="100%" stop-color="#1167F2"/>
+    </linearGradient>
+
+    <linearGradient id="ctMidTicket" x1="168" y1="140" x2="324" y2="258" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5CC5FF"/>
+      <stop offset="52%" stop-color="#2185FF"/>
+      <stop offset="100%" stop-color="#0B4FD1"/>
+    </linearGradient>
+
+    <linearGradient id="ctBackdrop" x1="260" y1="30" x2="260" y2="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4F0FF"/>
+      <stop offset="100%" stop-color="#F5F9FF"/>
+    </linearGradient>
+
+    <linearGradient id="ctGround" x1="88" y1="368" x2="432" y2="368" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DBEAFE" stop-opacity="0.25"/>
+      <stop offset="50%" stop-color="#BFDBFE" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#DBEAFE" stop-opacity="0.25"/>
+    </linearGradient>
+
+    <linearGradient id="ctPhoneBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#0B1E52"/>
+    </linearGradient>
+
+    <linearGradient id="ctPhoneScreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#EFF6FF"/>
+      <stop offset="100%" stop-color="#DBEAFE"/>
+    </linearGradient>
+
+    <linearGradient id="ctChatGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFE56B"/>
+      <stop offset="100%" stop-color="#FFBF18"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ================= SOFT PASTEL HALO & FLOOR ================= -->
+  <circle cx="256" cy="204" r="156" fill="url(#ctBackdrop)"/>
+  <circle cx="256" cy="204" r="128" fill="#FFFFFF" fill-opacity="0.5"/>
+  <ellipse cx="256" cy="370" rx="168" ry="17" fill="url(#ctGround)"/>
+
+  <!-- ================= FLOATING COMMUNICATION BADGES ================= -->
+  <!-- Top-left floating mail envelope pill -->
+  <g transform="translate(56 68) rotate(-11)">
+    <rect x="0" y="0" width="58" height="46" rx="14" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="2.5"/>
+    <rect x="11" y="11" width="36" height="24" rx="5" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.6"/>
+    <path d="M13 13 L29 24 L45 13" stroke="#2563EB" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Top-right floating golden chat bubble with 3 dots -->
+  <g transform="translate(364 52) rotate(9)">
+    <path
+      d="M12 0 H74 C80.6 0 86 5.4 86 12 V38 C86 44.6 80.6 50 74 50 H32 L14 62 V50 H12 C5.4 50 0 44.6 0 38 V12 C0 5.4 5.4 0 12 0 Z"
+      fill="url(#ctChatGold)"
+      stroke="#0C2A6E"
+      stroke-width="2.8"
+      stroke-linejoin="round"
+    />
+    <circle cx="27" cy="25" r="4.2" fill="#0C2A6E"/>
+    <circle cx="43" cy="25" r="4.2" fill="#0C2A6E"/>
+    <circle cx="59" cy="25" r="4.2" fill="#0C2A6E"/>
+  </g>
+
+  <!-- Signal waves radiating from smartphone -->
+  <path d="M440 144 C450 152 454 164 452 176" stroke="#3B82F6" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M452 134 C466 146 472 163 468 182" stroke="#93C5FD" stroke-width="3.2" stroke-linecap="round"/>
+
+  <!-- Bottom-left small floating notification pill -->
+  <g transform="translate(62 272) rotate(-10)">
+    <rect x="0" y="0" width="66" height="34" rx="17" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2.4"/>
+    <circle cx="19" cy="17" r="6" fill="#22C55E"/>
+    <path d="M16.5 17 L18.3 18.8 L22 15.2" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="31" y="13" width="22" height="4" rx="2" fill="#2563EB"/>
+    <rect x="31" y="20" width="14" height="3.2" rx="1.6" fill="#93C5FD"/>
+  </g>
+
+  <!-- Floating sparkles & dots -->
+  <path d="M150 56 L153 64 L161 67 L153 70 L150 78 L147 70 L139 67 L147 64 Z" fill="#60A5FA"/>
+  <path d="M424 278 L427 285 L434 288 L427 291 L424 298 L421 291 L414 288 L421 285 Z" fill="#FFD233"/>
+  <circle cx="106" cy="212" r="4.5" fill="#93C5FD"/>
+  <circle cx="344" cy="48" r="4" fill="#60A5FA"/>
+
+  <!-- ================= FARNOVIX "F" MASCOT HOLDING SMARTPHONE ================= -->
+  <g>
+    <!-- Soft shadow directly beneath sneakers -->
+    <ellipse cx="238" cy="366" rx="72" ry="8.5" fill="#1E3A8A" fill-opacity="0.1"/>
+
+    <!-- Legs -->
+    <path d="M210 248 C206 290 201 324 196 348" stroke="#0C2A6E" stroke-width="16.5" stroke-linecap="round"/>
+    <path d="M210 248 C206 290 201 324 196 348" stroke="#1D5CE0" stroke-width="10.5" stroke-linecap="round"/>
+
+    <path d="M242 246 C252 288 263 322 273 346" stroke="#0C2A6E" stroke-width="16.5" stroke-linecap="round"/>
+    <path d="M242 246 C252 288 263 322 273 346" stroke="#2575FC" stroke-width="10.5" stroke-linecap="round"/>
+
+    <!-- Sneakers (white + Farnovix blue soles) -->
+    <!-- Left sneaker -->
+    <g transform="translate(152 336) rotate(-5)">
+      <path d="M7 19 C7 7.5 21 4 34 8.5 L50 16 C56 19 54 29.5 46 30.5 L14 30.5 C7 30.5 5 25 7 19 Z" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.1"/>
+      <path d="M6 28.5 H52 V34 C52 36 50 37 47 37 H11 C8 37 6 36 6 34 Z" fill="#2563EB" stroke="#0C2A6E" stroke-width="2.7"/>
+      <path d="M23 13.5 L29.5 18 M30.5 14.5 L36.5 19" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+    <!-- Right sneaker -->
+    <g transform="translate(248 336) rotate(6)">
+      <path d="M7 19 C7 7.5 21 4 34 8.5 L50 16 C56 19 54 29.5 46 30.5 L14 30.5 C7 30.5 5 25 7 19 Z" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.1"/>
+      <path d="M6 28.5 H52 V34 C52 36 50 37 47 37 H11 C8 37 6 36 6 34 Z" fill="#2563EB" stroke="#0C2A6E" stroke-width="2.7"/>
+      <path d="M23 13.5 L29.5 18 M30.5 14.5 L36.5 19" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+
+    <!-- Left Arm waving / friendly hello gesture -->
+    <path d="M174 220 C140 218 122 192 128 160" stroke="#0C2A6E" stroke-width="16.5" stroke-linecap="round"/>
+    <path d="M174 220 C140 218 122 192 128 160" stroke="#2575FC" stroke-width="10.5" stroke-linecap="round"/>
+
+    <!-- Right Arm extended out proudly holding the smartphone -->
+    <path d="M294 228 C326 244 358 242 380 222" stroke="#0C2A6E" stroke-width="16.5" stroke-linecap="round"/>
+    <path d="M294 228 C326 244 358 242 380 222" stroke="#2575FC" stroke-width="10.5" stroke-linecap="round"/>
+
+    <!-- F-SHAPED MASCOT BODY (warm friendly tilt -4deg) -->
+    <g transform="rotate(-4 242 194)">
+      <!-- Stem + Top Swoosh Crest -->
+      <path
+        d="M164 134
+           C164 102 187 88 220 86
+           L316 80
+           C337 79 345 99 330 114
+           C317 126 295 129 272 132
+           L216 141
+           C204 143 199 152 199 166
+           L199 268
+           C199 287 183 296 170 290
+           C158 284 155 270 156 252
+           Z"
+        fill="url(#ctTopCrest)"
+        stroke="#0C2A6E"
+        stroke-width="3.6"
+        stroke-linejoin="round"
+      />
+      <!-- Top crest glossy highlight -->
+      <path d="M185 108 C199 99 220 96 245 94 L306 90" stroke="#FFFFFF" stroke-opacity="0.62" stroke-width="5.2" stroke-linecap="round"/>
+
+      <!-- Ticket-Shaped Face Body -->
+      <path
+        d="M183 159
+           C183 148 191 142 202 141
+           L318 130
+           C331 129 339 138 339 150
+           L339 176
+           A14 14 0 0 0 339 204
+           L339 224
+           C339 237 329 246 316 248
+           L201 260
+           C189 261 181 254 181 241
+           Z"
+        fill="url(#ctMidTicket)"
+        stroke="#0C2A6E"
+        stroke-width="3.6"
+        stroke-linejoin="round"
+      />
+      <!-- Signature Farnovix white curved groove -->
+      <path d="M185 170 C193 154 206 146 226 144 L316 135" stroke="#FFFFFF" stroke-width="5.6" stroke-linecap="round" stroke-opacity="0.92"/>
+
+      <!-- Cute Support Headset Band & Mic -->
+      <path d="M178 180 C172 146 184 114 218 106" stroke="#0C2A6E" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="M178 180 C172 146 184 114 218 106" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
+      <rect x="167" y="174" width="16" height="28" rx="8" fill="#1E3A8A" stroke="#0C2A6E" stroke-width="3"/>
+      <path d="M176 198 C182 222 206 232 232 230" stroke="#0C2A6E" stroke-width="4.2" stroke-linecap="round"/>
+      <ellipse cx="234" cy="230" rx="6.5" ry="4.5" fill="#1E3A8A" stroke="#0C2A6E" stroke-width="2.2"/>
+
+      <!-- Cheerful Cartoon Eyes -->
+      <!-- Left eye -->
+      <circle cx="229" cy="190" r="18" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.3"/>
+      <circle cx="234" cy="189" r="9.8" fill="#0F2557"/>
+      <circle cx="230.5" cy="184.5" r="3.6" fill="#FFFFFF"/>
+      <circle cx="238.5" cy="193" r="1.7" fill="#FFFFFF" fill-opacity="0.85"/>
+
+      <!-- Right eye -->
+      <circle cx="283" cy="185" r="18" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.3"/>
+      <circle cx="288" cy="184" r="9.8" fill="#0F2557"/>
+      <circle cx="284.5" cy="179.5" r="3.6" fill="#FFFFFF"/>
+      <circle cx="292.5" cy="188" r="1.7" fill="#FFFFFF" fill-opacity="0.85"/>
+
+      <!-- Rosy cheeks -->
+      <ellipse cx="210" cy="208" rx="7.5" ry="4.2" fill="#FF7EA5" fill-opacity="0.52"/>
+      <ellipse cx="304" cy="199" rx="7.5" ry="4.2" fill="#FF7EA5" fill-opacity="0.52"/>
+
+      <!-- Friendly Big Smile + Pink Tongue -->
+      <path d="M238 214 Q258 242 280 210 Q259 218 238 214 Z" fill="#13296F" stroke="#0C2A6E" stroke-width="2.4" stroke-linejoin="round"/>
+      <ellipse cx="259" cy="228" rx="8.5" ry="5" fill="#FF5C8A"/>
+
+      <!-- Signature Farnovix white 4-point sparkle -->
+      <path d="M316 148 L319.5 158 L329.5 161.5 L319.5 165 L316 175 L312.5 165 L302.5 161.5 L312.5 158 Z" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Left White Glove giving a friendly wave -->
+    <g transform="translate(104 122) rotate(-16)">
+      <path
+        d="M14 38 C6 32 4 19 8 10 C10 5 16 6 17 12 L19 4 C20 0 26 0 27 5 L28 12 L31 5 C33 1 39 3 38 9 L36 17 L41 13 C45 10 49 14 46 20 L37 36 C31 44 20 44 14 38 Z"
+        fill="#FFFFFF"
+        stroke="#0C2A6E"
+        stroke-width="3"
+        stroke-linejoin="round"
+      />
+      <path d="M18 29 Q25 25 31 29" stroke="#93C5FD" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+
+    <!-- ================= MODERN SMARTPHONE HELD IN RIGHT HAND ================= -->
+    <g transform="translate(346 130) rotate(12)">
+      <!-- Phone outer chassis -->
+      <rect x="0" y="0" width="76" height="128" rx="16" fill="url(#ctPhoneBody)" stroke="#0C2A6E" stroke-width="3.4"/>
+      <!-- Phone screen -->
+      <rect x="6" y="12" width="64" height="102" rx="10" fill="url(#ctPhoneScreen)"/>
+      <!-- Top speaker notch / dynamic island -->
+      <rect x="26" y="5" width="24" height="4" rx="2" fill="#3B82F6" fill-opacity="0.5"/>
+      <!-- Home indicator bar -->
+      <rect x="26" y="119" width="24" height="3.2" rx="1.6" fill="#60A5FA" fill-opacity="0.7"/>
+
+      <!-- Screen chat UI: Farnovix header bar -->
+      <rect x="12" y="19" width="52" height="14" rx="5" fill="#1D4ED8"/>
+      <circle cx="20" cy="26" r="3.2" fill="#FFFFFF"/>
+      <rect x="27" y="24" width="28" height="4" rx="2" fill="#93C5FD"/>
+
+      <!-- Incoming white message bubble -->
+      <rect x="12" y="39" width="40" height="18" rx="7" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.5"/>
+      <rect x="18" y="45" width="26" height="3.2" rx="1.6" fill="#94A3B8"/>
+      <rect x="18" y="50.5" width="16" height="2.8" rx="1.4" fill="#CBD5E1"/>
+
+      <!-- Outgoing Farnovix blue message bubble -->
+      <rect x="24" y="63" width="40" height="18" rx="7" fill="#2563EB"/>
+      <rect x="30" y="69" width="26" height="3.2" rx="1.6" fill="#FFFFFF"/>
+      <rect x="36" y="74.5" width="20" height="2.8" rx="1.4" fill="#93C5FD"/>
+
+      <!-- Green call/chat action pill on screen bottom -->
+      <rect x="14" y="89" width="48" height="16" rx="8" fill="#22C55E"/>
+      <path d="M32 97 L36.5 101 L45 93" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Right White Glove fingers gripping the right edge of the smartphone -->
+    <g transform="translate(390 198) rotate(12)">
+      <!-- Thumb / palm wrapping the side of phone -->
+      <ellipse cx="14" cy="18" rx="14" ry="18" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.1"/>
+      <path d="M6 12 H18 M6 19 H18 M7 26 H17" stroke="#93C5FD" stroke-width="2.3" stroke-linecap="round"/>
+    </g>
+    <!-- Front thumb gripping left lower corner of smartphone -->
+    <g transform="translate(342 204) rotate(12)">
+      <rect x="0" y="0" width="22" height="14" rx="7" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3"/>
+    </g>
+  </g>
+</svg>

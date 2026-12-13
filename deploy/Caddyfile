@@ -1,0 +1,31 @@
+# ==============================================================================
+# FARNOVIX Production Reverse Proxy (Caddy 2 — Automatic HTTPS / Let's Encrypt)
+# Required for mobile WebRTC Camera QR Scanner & Midtrans HTTPS Webhooks!
+#
+# Install on Ubuntu/Debian VPS:
+#   sudo apt install -y caddy
+#   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+#   # Replace api.farnovix.id with your real API domain pointed to this VPS IP
+#   sudo systemctl reload caddy
+# ==============================================================================
+
+api.farnovix.id {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    request_body {
+        max_size 5MB
+    }
+
+    reverse_proxy 127.0.0.1:8080 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

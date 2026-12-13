@@ -1,0 +1,251 @@
+<svg width="2080" height="1480" viewBox="0 0 520 370" shape-rendering="geometricPrecision" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Matching Farnovix F mascot electric sky-to-royal blue gradients -->
+    <linearGradient id="emTopCrest" x1="150" y1="68" x2="310" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BE3FF"/>
+      <stop offset="48%" stop-color="#35A4FF"/>
+      <stop offset="100%" stop-color="#1167F2"/>
+    </linearGradient>
+
+    <linearGradient id="emMidTicket" x1="170" y1="138" x2="326" y2="255" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5CC5FF"/>
+      <stop offset="52%" stop-color="#2185FF"/>
+      <stop offset="100%" stop-color="#0B4FD1"/>
+    </linearGradient>
+
+    <linearGradient id="emBackdrop" x1="260" y1="24" x2="260" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4F0FF"/>
+      <stop offset="100%" stop-color="#F5F9FF"/>
+    </linearGradient>
+
+    <linearGradient id="emGround" x1="80" y1="330" x2="440" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DBEAFE" stop-opacity="0.25"/>
+      <stop offset="50%" stop-color="#BFDBFE" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#DBEAFE" stop-opacity="0.25"/>
+    </linearGradient>
+
+    <linearGradient id="emGoldRing" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFE56B"/>
+      <stop offset="55%" stop-color="#FFCA28"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+
+    <linearGradient id="emLensGlass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="55%" stop-color="#DBEAFE" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#93C5FD" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <linearGradient id="emHandle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#0C2A6E"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ================= SOFT PASTEL HALO & GROUND SHADOW ================= -->
+  <circle cx="260" cy="186" r="144" fill="url(#emBackdrop)"/>
+  <circle cx="260" cy="186" r="116" fill="#FFFFFF" fill-opacity="0.52"/>
+  <ellipse cx="260" cy="332" rx="164" ry="16" fill="url(#emGround)"/>
+
+  <!-- ================= FLOATING SEARCH CLUES (EMPTY TICKET + "?" + SPARKLES) ================= -->
+  <!-- Dashed empty event ticket floating on left -->
+  <g transform="translate(54 114) rotate(-14)">
+    <path
+      d="M5 0 H74 C77 0 79 2 79 5 V13 A6 6 0 0 0 79 25 V33 C79 36 77 38 74 38 H5 C2 38 0 36 0 33 V25 A6 6 0 0 0 0 13 V5 C0 2 2 0 5 0 Z"
+      fill="#FFFFFF"
+      stroke="#93C5FD"
+      stroke-width="2.6"
+      stroke-dasharray="6 4"
+    />
+    <path d="M24 5 V33" stroke="#BFDBFE" stroke-width="2" stroke-dasharray="3 3"/>
+    <circle cx="52" cy="19" r="7" fill="#EFF6FF" stroke="#60A5FA" stroke-width="2.2"/>
+    <path d="M49.5 16.5 L54.5 21.5 M54.5 16.5 L49.5 21.5" stroke="#3B82F6" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Floating curious "?" badge top-left -->
+  <g transform="translate(116 44) rotate(-12)">
+    <path
+      d="M9 12 C9 5.5 14.5 2 21 2 C27.5 2 32 5.8 32 11.2 C32 16 28.2 18.2 24.4 20.4 C22 21.8 21 23.4 21 26.2"
+      stroke="#2563EB"
+      stroke-width="5.5"
+      stroke-linecap="round"
+    />
+    <circle cx="21" cy="35" r="3.4" fill="#2563EB"/>
+  </g>
+
+  <!-- Smaller pale "?" top-right -->
+  <g transform="translate(388 64) rotate(14)">
+    <path
+      d="M6 8 C6 4 9.5 1.5 14 1.5 C18.5 1.5 21.5 4.2 21.5 7.8 C21.5 11 19 12.6 16.2 14.2 C14.6 15.1 14 16.2 14 18"
+      stroke="#60A5FA"
+      stroke-width="4.2"
+      stroke-linecap="round"
+    />
+    <circle cx="14" cy="24.2" r="2.6" fill="#60A5FA"/>
+  </g>
+
+  <!-- Cute floating sparkles & radar dots -->
+  <path d="M424 146 L427 154 L435 157 L427 160 L424 168 L421 160 L413 157 L421 154 Z" fill="#FFD233"/>
+  <path d="M96 248 L99 255 L106 258 L99 261 L96 268 L93 261 L86 258 L93 255 Z" fill="#60A5FA"/>
+  <circle cx="408" cy="252" r="4.5" fill="#93C5FD"/>
+  <circle cx="136" cy="96" r="4" fill="#FFD233"/>
+  <circle cx="102" cy="196" r="3.5" fill="#BFDBFE"/>
+
+  <!-- ================= CURIOUS FARNOVIX "F" MASCOT SEARCHING ================= -->
+  <g>
+    <!-- Soft oval ground shadow right under feet -->
+    <ellipse cx="238" cy="330" rx="68" ry="8" fill="#1E3A8A" fill-opacity="0.1"/>
+
+    <!-- Legs -->
+    <path d="M210 228 C206 266 202 292 197 314" stroke="#0C2A6E" stroke-width="16" stroke-linecap="round"/>
+    <path d="M210 228 C206 266 202 292 197 314" stroke="#1D5CE0" stroke-width="10.2" stroke-linecap="round"/>
+
+    <path d="M242 226 C252 264 262 292 272 312" stroke="#0C2A6E" stroke-width="16" stroke-linecap="round"/>
+    <path d="M242 226 C252 264 262 292 272 312" stroke="#2575FC" stroke-width="10.2" stroke-linecap="round"/>
+
+    <!-- Sneakers (white + Farnovix blue soles) -->
+    <!-- Left sneaker -->
+    <g transform="translate(154 302) rotate(-5)">
+      <path d="M7 18 C7 7 20 4 33 8 L48 15 C54 18 52 28 44 29 L13 29 C7 29 5 24 7 18 Z" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3"/>
+      <path d="M6 27 H50 V32.5 C50 34.5 48 35.5 45 35.5 H11 C8 35.5 6 34.5 6 32.5 Z" fill="#2563EB" stroke="#0C2A6E" stroke-width="2.6"/>
+      <path d="M22 13 L28 17.5 M29 14 L35 18.5" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+    <!-- Right sneaker -->
+    <g transform="translate(248 302) rotate(6)">
+      <path d="M7 18 C7 7 20 4 33 8 L48 15 C54 18 52 28 44 29 L13 29 C7 29 5 24 7 18 Z" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3"/>
+      <path d="M6 27 H50 V32.5 C50 34.5 48 35.5 45 35.5 H11 C8 35.5 6 34.5 6 32.5 Z" fill="#2563EB" stroke="#0C2A6E" stroke-width="2.6"/>
+      <path d="M22 13 L28 17.5 M29 14 L35 18.5" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+
+    <!-- Left Arm (curious shrug / hand on hip-chin pose) -->
+    <path d="M174 202 C142 206 130 182 146 156" stroke="#0C2A6E" stroke-width="16" stroke-linecap="round"/>
+    <path d="M174 202 C142 206 130 182 146 156" stroke="#2575FC" stroke-width="10.2" stroke-linecap="round"/>
+
+    <!-- Right Arm reaching forward holding the golden magnifying glass -->
+    <path d="M294 206 C332 220 366 218 396 202" stroke="#0C2A6E" stroke-width="16" stroke-linecap="round"/>
+    <path d="M294 206 C332 220 366 218 396 202" stroke="#2575FC" stroke-width="10.2" stroke-linecap="round"/>
+
+    <!-- F-SHAPED MASCOT BODY (leaning curiously forward +4deg) -->
+    <g transform="rotate(3 242 178)">
+      <!-- Stem + Top Swoosh Crest -->
+      <path
+        d="M164 118
+           C164 86 186 73 218 71
+           L312 66
+           C332 65 340 84 325 99
+           C313 110 292 113 269 116
+           L214 124
+           C203 126 198 134 198 148
+           L198 248
+           C198 266 183 275 170 269
+           C159 264 156 250 157 233
+           Z"
+        fill="url(#emTopCrest)"
+        stroke="#0C2A6E"
+        stroke-width="3.6"
+        stroke-linejoin="round"
+      />
+      <!-- Top crest highlight -->
+      <path d="M184 93 C198 84 218 81 242 79 L302 76" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="5.2" stroke-linecap="round"/>
+
+      <!-- Ticket-Shaped Face Body -->
+      <path
+        d="M182 142
+           C182 131 190 125 201 124
+           L314 114
+           C327 113 335 121 335 134
+           L335 159
+           A14 14 0 0 0 335 187
+           L335 206
+           C335 219 325 227 312 229
+           L199 241
+           C188 242 180 235 180 223
+           Z"
+        fill="url(#emMidTicket)"
+        stroke="#0C2A6E"
+        stroke-width="3.6"
+        stroke-linejoin="round"
+      />
+      <!-- Signature Farnovix white curved groove -->
+      <path d="M184 153 C192 137 205 129 224 127 L312 119" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-opacity="0.92"/>
+
+      <!-- Curious Expressive Cartoon Eyes (looking right toward magnifying glass!) -->
+      <!-- Left eye -->
+      <circle cx="228" cy="172" r="17.5" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.2"/>
+      <circle cx="234" cy="171" r="9.5" fill="#0F2557"/>
+      <circle cx="231" cy="166.5" r="3.4" fill="#FFFFFF"/>
+      <circle cx="238" cy="175" r="1.6" fill="#FFFFFF" fill-opacity="0.85"/>
+
+      <!-- Right eye -->
+      <circle cx="280" cy="168" r="17.5" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.2"/>
+      <circle cx="286" cy="167" r="9.5" fill="#0F2557"/>
+      <circle cx="283" cy="162.5" r="3.4" fill="#FFFFFF"/>
+      <circle cx="290" cy="171" r="1.6" fill="#FFFFFF" fill-opacity="0.85"/>
+
+      <!-- Raised curious eyebrows -->
+      <path d="M212 149 Q226 143 240 148" stroke="#0C2A6E" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M266 143 Q281 136 294 144" stroke="#0C2A6E" stroke-width="3.4" stroke-linecap="round"/>
+
+      <!-- Cute rosy cheeks -->
+      <ellipse cx="209" cy="190" rx="7.2" ry="4" fill="#FF7EA5" fill-opacity="0.5"/>
+      <ellipse cx="300" cy="183" rx="7.2" ry="4" fill="#FF7EA5" fill-opacity="0.5"/>
+
+      <!-- Cute curious "hmm" little O-mouth -->
+      <ellipse cx="256" cy="202" rx="9" ry="7.5" fill="#13296F" stroke="#0C2A6E" stroke-width="2.5"/>
+      <ellipse cx="256" cy="205.5" rx="4.5" ry="2.6" fill="#FF5C8A"/>
+
+      <!-- Signature Farnovix white 4-point sparkle on ticket -->
+      <path d="M312 132 L315.5 141.5 L325 145 L315.5 148.5 L312 158 L308.5 148.5 L299 145 L308.5 141.5 Z" fill="#FFFFFF"/>
+    </g>
+
+    <!-- Left White Glove (raised near cheek in thinking/curious gesture) -->
+    <g transform="translate(132 138) rotate(-14)">
+      <path
+        d="M12 30 C5 26 4 14 10 8 C14 4 21 5 23 11 L28 7 C32 4 38 8 36 14 L32 24 C29 33 18 35 12 30 Z"
+        fill="#FFFFFF"
+        stroke="#0C2A6E"
+        stroke-width="3"
+        stroke-linejoin="round"
+      />
+      <path d="M14 21 Q20 18 26 21" stroke="#93C5FD" stroke-width="2.3" stroke-linecap="round"/>
+    </g>
+
+    <!-- ================= BIG GOLDEN MAGNIFYING GLASS ================= -->
+    <g transform="translate(328 118)">
+      <!-- Navy-blue handle angled down-right -->
+      <path
+        d="M66 64 L108 106"
+        stroke="#0C2A6E"
+        stroke-width="20"
+        stroke-linecap="round"
+      />
+      <path
+        d="M66 64 L108 106"
+        stroke="url(#emHandle)"
+        stroke-width="13"
+        stroke-linecap="round"
+      />
+      <!-- Handle grip shine -->
+      <path d="M74 68 L102 96" stroke="#60A5FA" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+
+      <!-- Gold collar connector -->
+      <rect x="52" y="54" width="18" height="10" rx="4" transform="rotate(45 61 59)" fill="#FFCA28" stroke="#0C2A6E" stroke-width="2.6"/>
+
+      <!-- Outer golden rim -->
+      <circle cx="38" cy="38" r="44" fill="url(#emGoldRing)" stroke="#0C2A6E" stroke-width="3.6"/>
+      <!-- Glass lens interior -->
+      <circle cx="38" cy="38" r="33" fill="url(#emLensGlass)" stroke="#0C2A6E" stroke-width="2.6"/>
+
+      <!-- Cute tiny sparkle + dotted search ring inside lens -->
+      <path d="M20 26 C24 18 32 14 42 14" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <circle cx="52" cy="19" r="2.8" fill="#FFFFFF" fill-opacity="0.88"/>
+      <circle cx="38" cy="40" r="14" stroke="#3B82F6" stroke-width="2.4" stroke-dasharray="4 4" stroke-opacity="0.55"/>
+    </g>
+
+    <!-- Right White Glove gripping magnifying glass handle -->
+    <g transform="translate(388 182) rotate(22)">
+      <circle cx="15" cy="15" r="15" fill="#FFFFFF" stroke="#0C2A6E" stroke-width="3.1"/>
+      <path d="M8 11 Q15 7.5 22 11 M8 18 Q15 14.5 22 18" stroke="#93C5FD" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

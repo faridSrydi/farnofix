@@ -1,0 +1,32 @@
+<svg width="1120" height="720" viewBox="0 0 280 180" shape-rendering="geometricPrecision" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="mhShadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#07163B" flood-opacity="0.38"/>
+    </filter>
+  </defs>
+
+  <!-- Soft vector drop shadows directly below each gripping glove (zero bitmap filter blur!) -->
+  <ellipse cx="44" cy="148" rx="22" ry="5" fill="#07163B" fill-opacity="0.28"/>
+  <ellipse cx="234" cy="148" rx="22" ry="5" fill="#07163B" fill-opacity="0.28"/>
+
+  <!-- TWO WHITE-GLOVED HANDS GRIPPING OVER THE FRONT TOP EDGE OF THE BANNER (y = 134) -->
+  <g>
+    <!-- Left gripping glove curling over the top banner edge -->
+    <g transform="translate(22 119) rotate(-4)">
+      <rect x="0" y="0" width="44" height="30" rx="14" fill="#FFFFFF" stroke="#081E52" stroke-width="3.4"/>
+      <!-- Curled finger lines -->
+      <path d="M11 10 V27 M22 10 V28 M33 10 V27" stroke="#93C5FD" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Inner knuckle highlights -->
+      <path d="M8 6 H36" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Right gripping glove curling over the top banner edge -->
+    <g transform="translate(212 118) rotate(4)">
+      <rect x="0" y="0" width="44" height="30" rx="14" fill="#FFFFFF" stroke="#081E52" stroke-width="3.4"/>
+      <!-- Curled finger lines -->
+      <path d="M11 10 V27 M22 10 V28 M33 10 V27" stroke="#93C5FD" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Inner knuckle highlights -->
+      <path d="M8 6 H36" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
