@@ -343,6 +343,7 @@ pub fn build_router(state: GatewayState, max_concurrency: usize, allowed_origins
         .route("/health/live", get(|| async { health_response("api-gateway") }))
         .route("/api/v1/health/services", get(health_services))
         .route("/api/v1/admin/architecture/telemetry", get(architecture::get_telemetry))
+        .route("/api/v1/admin/architecture/stream", get(architecture::stream_traces))
         .route(
             "/api/v1/admin/architecture/services/:service/:action",
             post(architecture::control_service),

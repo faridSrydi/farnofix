@@ -4,6 +4,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
+    convert::Infallible,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc,
@@ -12,18 +13,21 @@ use std::{
 };
 
 use axum::{
-    extract::{Path, State},
-    http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    extract::{Path, Query, State},
+    http::{HeaderMap, HeaderValue, StatusCode},
+    response::{
+        sse::{Event, KeepAlive, Sse},
+        IntoResponse, Response,
+    },
 };
 use chrono::Utc;
 use farnovix_common::{
     auth::{bearer_token, Role},
     response::ok,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tokio::sync::RwLock;
+use tokio::sync::{broadcast, RwLock};
 use uuid::Uuid;
 
 use crate::GatewayState;
@@ -51,6 +55,7 @@ pub struct LiveTraceEvent {
     pub flow_key: String,
     pub label: String,
     pub nodes: Vec<String>,
+    pub is_action: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -93,6 +98,7 @@ pub struct ServiceCounters {
 pub struct ArchitectureMonitor {
     traces: RwLock<VecDeque<LiveTraceEvent>>,
     recent_timestamps: RwLock<VecDeque<Instant>>,
+    trace_tx: broadcast::Sender<LiveTraceEvent>,
     total_requests: AtomicU64,
     total_errors: AtomicU64,
     started_at: Instant,
@@ -116,9 +122,11 @@ impl ArchitectureMonitor {
         ] {
             service_counters.insert(name, ServiceCounters::default());
         }
+        let (trace_tx, _) = broadcast::channel(256);
         Arc::new(Self {
             traces: RwLock::new(VecDeque::with_capacity(MAX_TRACE_HISTORY)),
             recent_timestamps: RwLock::new(VecDeque::with_capacity(256)),
+            trace_tx,
             total_requests: AtomicU64::new(0),
             total_errors: AtomicU64::new(0),
             started_at: Instant::now(),
@@ -127,6 +135,10 @@ impl ArchitectureMonitor {
             #[cfg(target_os = "linux")]
             prev_cpu_sample: std::sync::Mutex::new(None),
         })
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<LiveTraceEvent> {
+        self.trace_tx.subscribe()
     }
 
     pub async fn record_request(
@@ -174,6 +186,11 @@ impl ArchitectureMonitor {
         }
 
         let (flow_key, label, nodes) = classify_flow(method, path, service, status);
+        let is_action = method != "GET"
+            || status >= 500
+            || path.starts_with("/api/v1/events/slug/")
+            || path.starts_with("/api/v1/bookings/lookup/")
+            || path.starts_with("/api/v1/tickets/mine");
         let event = LiveTraceEvent {
             id: Uuid::new_v4().to_string(),
             timestamp: Utc::now().to_rfc3339(),
@@ -185,7 +202,10 @@ impl ArchitectureMonitor {
             flow_key,
             label,
             nodes,
+            is_action,
         };
+
+        let _ = self.trace_tx.send(event.clone());
 
         let mut traces = self.traces.write().await;
         if traces.len() >= MAX_TRACE_HISTORY {
@@ -406,6 +426,21 @@ fn classify_flow(method: &str, path: &str, service: &str, status: u16) -> (Strin
     )
 }
 
+fn require_admin_token(state: &GatewayState, token: &str) -> Result<(), Response> {
+    let claims = state.jwt.verify(token).map_err(|err| err.into_response())?;
+    if claims.role != Role::Admin {
+        return Err((
+            StatusCode::FORBIDDEN,
+            axum::Json(json!({
+                "success": false,
+                "error": { "code": "FORBIDDEN", "message": "Hanya administrator yang dapat mengakses konsol arsitektur" }
+            })),
+        )
+            .into_response());
+    }
+    Ok(())
+}
+
 fn require_admin(state: &GatewayState, headers: &HeaderMap) -> Result<(), Response> {
     let token = match bearer_token(headers) {
         Ok(Some(t)) => t,
@@ -421,19 +456,51 @@ fn require_admin(state: &GatewayState, headers: &HeaderMap) -> Result<(), Respon
         }
         Err(err) => return Err(err.into_response()),
     };
+    require_admin_token(state, token)
+}
 
-    let claims = state.jwt.verify(token).map_err(|err| err.into_response())?;
-    if claims.role != Role::Admin {
-        return Err((
-            StatusCode::FORBIDDEN,
-            axum::Json(json!({
-                "success": false,
-                "error": { "code": "FORBIDDEN", "message": "Hanya administrator yang dapat mengakses konsol arsitektur" }
-            })),
-        )
-            .into_response());
+#[derive(Deserialize)]
+pub struct StreamQuery {
+    pub token: Option<String>,
+}
+
+/// `GET /api/v1/admin/architecture/stream?token=<admin_jwt>`
+/// Real-time Server-Sent Events (SSE) push stream of every live request passing through API Gateway.
+pub async fn stream_traces(
+    State(state): State<GatewayState>,
+    headers: HeaderMap,
+    Query(query): Query<StreamQuery>,
+) -> Response {
+    let auth_res = if let Some(qtok) = query.token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        require_admin_token(&state, qtok)
+    } else {
+        require_admin(&state, &headers)
+    };
+    if let Err(resp) = auth_res {
+        return resp;
     }
-    Ok(())
+
+    let rx = state.monitor.subscribe();
+    let stream = futures_lite::stream::unfold(rx, |mut rx| async move {
+        loop {
+            match rx.recv().await {
+                Ok(ev) => {
+                    let payload = serde_json::to_string(&ev).unwrap_or_else(|_| "{}".to_string());
+                    let sse_event = Event::default().event("trace").data(payload);
+                    return Some((Ok::<Event, Infallible>(sse_event), rx));
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => return None,
+            }
+        }
+    });
+
+    let mut resp = Sse::new(stream)
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(12)).text("ping"))
+        .into_response();
+    resp.headers_mut().insert("x-accel-buffering", HeaderValue::from_static("no"));
+    resp.headers_mut().insert("cache-control", HeaderValue::from_static("no-cache"));
+    resp
 }
 
 async fn probe_http_with_latency(client: &reqwest::Client, base_url: &str) -> (&'static str, Option<u64>) {

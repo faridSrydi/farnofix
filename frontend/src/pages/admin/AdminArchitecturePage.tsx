@@ -8,12 +8,14 @@ import {
   Box,
   Cpu,
   Database,
+  ExternalLink,
   Eye,
   EyeOff,
   HardDrive,
   Layers,
   Loader2,
   MemoryStick,
+  Network,
   Orbit,
   Pause,
   Play,
@@ -21,8 +23,10 @@ import {
   Radio,
   RotateCw,
   Server,
+  SlidersHorizontal,
   Sparkles,
   Terminal,
+  X,
   Zap,
 } from 'lucide-react';
 import Architecture3DScene, {
@@ -30,6 +34,7 @@ import Architecture3DScene, {
   type FlowPacketBurst,
   type NodeLiveState,
 } from '../../components/architecture/Architecture3DScene';
+import Architecture2DCanvas from '../../components/architecture/Architecture2DCanvas';
 import {
   ARCH_NODES,
   ARCH_WORKFLOWS,
@@ -101,9 +106,16 @@ export default function AdminArchitecturePage() {
   const [telemetry, setTelemetry] = useState<ArchitectureTelemetryResponse | null>(null);
   const [cpuHistory, setCpuHistory] = useState<number[]>([]);
   const [memHistory, setMemHistory] = useState<number[]>([]);
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [liveMode, setLiveMode] = useState(true);
+  const [liveActionsOnly, setLiveActionsOnly] = useState(false);
+  const [sseConnected, setSseConnected] = useState(false);
+  const [liveCount, setLiveCount] = useState(0);
   const [polling, setPolling] = useState(true);
   const [hudVisible, setHudVisible] = useState(true);
   const [rightTab, setRightTab] = useState<'services' | 'inspector' | 'traffic'>('services');
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'telemetry' | 'services' | 'inspector' | 'traffic'>('services');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>('api-gateway');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('iso');
   const [presetVersion, setPresetVersion] = useState(0);
@@ -121,6 +133,10 @@ export default function AdminArchitecturePage() {
   const timersRef = useRef<number[]>([]);
   const seenTraceIdsRef = useRef<Set<string>>(new Set());
   const firstFetchDoneRef = useRef(false);
+  const liveModeRef = useRef(liveMode);
+  liveModeRef.current = liveMode;
+  const liveActionsOnlyRef = useRef(liveActionsOnly);
+  liveActionsOnlyRef.current = liveActionsOnly;
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -170,15 +186,28 @@ export default function AdminArchitecturePage() {
   const nodeStatesRef = useRef(nodeStates);
   nodeStatesRef.current = nodeStates;
 
-  // Fire a live real-traffic trace through the 3D network
+  // Fire a live real-traffic trace through the 2D/3D network (supports concurrent multi-tab bursts!)
   const replayLiveTrace = useCallback(
-    (trace: ArchitectureLiveTrace) => {
+    (trace: ArchitectureLiveTrace, clearPrevious = false) => {
       if (trace.nodes.length < 2) return;
-      clearTimers();
+      if (clearPrevious) {
+        clearTimers();
+      }
       setErrorNodeId(null);
 
       const isErr = trace.status >= 500;
-      const color = isErr ? '#EF4444' : '#38BDF8';
+      const color = isErr
+        ? '#EF4444'
+        : trace.flowKey === 'register_otp' || trace.flowKey === 'verify_otp'
+          ? '#818CF8'
+          : trace.flowKey === 'booking_checkout'
+            ? '#10B981'
+            : trace.flowKey === 'payment_charge' || trace.flowKey === 'midtrans_webhook'
+              ? '#06B6D4'
+              : trace.flowKey === 'ticket_scan'
+                ? '#A855F7'
+                : '#38BDF8';
+
       const steps = [];
       for (let i = 0; i < trace.nodes.length - 1; i += 1) {
         steps.push({
@@ -199,9 +228,9 @@ export default function AdminArchitecturePage() {
         steps,
         source: 'live',
       });
-      setActiveNodeIds([trace.nodes[0]]);
+      setActiveNodeIds((prev) => Array.from(new Set([...prev, trace.nodes[0]])));
 
-      const hopMs = 540;
+      const hopMs = 480;
       steps.forEach((step, idx) => {
         const isLastErr = isErr && idx === steps.length - 1;
         const t = window.setTimeout(() => {
@@ -219,12 +248,12 @@ export default function AdminArchitecturePage() {
           setPacketQueue((prev) => [
             ...prev,
             {
-              id: `${trace.id}-${idx}-${Date.now()}`,
+              id: `${trace.id}-${idx}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               from: step.from,
               to: step.to,
               color: step.color,
               isError: isLastErr,
-              durationMs: hopMs - 60,
+              durationMs: hopMs - 50,
             },
           ]);
           if (isLastErr) {
@@ -237,7 +266,7 @@ export default function AdminArchitecturePage() {
       const endTimer = window.setTimeout(() => {
         setActiveNodeIds([]);
         setErrorNodeId(null);
-      }, steps.length * hopMs + 2200);
+      }, steps.length * hopMs + 2400);
       timersRef.current.push(endTimer);
     },
     [clearTimers],
@@ -338,7 +367,65 @@ export default function AdminArchitecturePage() {
     [clearTimers, isEn, notify, tr],
   );
 
-  // Live telemetry polling (every 2.5s) + automatic live traffic animation
+  // Real-time SSE stream: receives requests from ANY other browser tab in <5ms!
+  useEffect(() => {
+    if (!liveMode) {
+      setSseConnected(false);
+      return;
+    }
+
+    const url = api.architecture.streamUrl();
+    const es = new EventSource(url);
+
+    es.onopen = () => {
+      setSseConnected(true);
+    };
+
+    es.onerror = () => {
+      setSseConnected(false);
+    };
+
+    const handleTrace = (ev: MessageEvent) => {
+      try {
+        const trace = JSON.parse(ev.data) as ArchitectureLiveTrace;
+        if (!trace?.id || seenTraceIdsRef.current.has(trace.id)) return;
+        seenTraceIdsRef.current.add(trace.id);
+        setLiveCount((c) => c + 1);
+
+        // Immediately prepend to Live Feed panel & increment counters
+        setTelemetry((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            traffic: {
+              ...prev.traffic,
+              totalRequests: prev.traffic.totalRequests + 1,
+              totalErrors: prev.traffic.totalErrors + (trace.status >= 500 ? 1 : 0),
+              requestsPerMinute: prev.traffic.requestsPerMinute + 1,
+            },
+            recentTraces: [trace, ...prev.recentTraces].slice(0, 60),
+          };
+        });
+
+        if (!liveModeRef.current) return;
+        if (liveActionsOnlyRef.current && trace.isAction === false) return;
+
+        replayLiveTrace(trace, false);
+      } catch {
+        // ignore malformed keepalive payload
+      }
+    };
+
+    es.addEventListener('trace', handleTrace as EventListener);
+
+    return () => {
+      es.removeEventListener('trace', handleTrace as EventListener);
+      es.close();
+      setSseConnected(false);
+    };
+  }, [liveMode, replayLiveTrace]);
+
+  // Live telemetry polling (every 2.5s) for host CPU/RAM/Disk + fallback trace sync
   const fetchTelemetry = useCallback(async () => {
     try {
       const data = await api.architecture.telemetry();
@@ -349,12 +436,16 @@ export default function AdminArchitecturePage() {
       if (!firstFetchDoneRef.current) {
         data.recentTraces.forEach((t) => seenTraceIdsRef.current.add(t.id));
         firstFetchDoneRef.current = true;
-      } else {
+      } else if (liveModeRef.current) {
         const fresh = data.recentTraces.filter((t) => !seenTraceIdsRef.current.has(t.id));
         if (fresh.length > 0) {
           fresh.forEach((t) => seenTraceIdsRef.current.add(t.id));
-          // Animate the newest live request automatically in 3D!
-          replayLiveTrace(fresh[0]);
+          const candidate = liveActionsOnlyRef.current
+            ? fresh.find((t) => t.isAction !== false)
+            : fresh[0];
+          if (candidate) {
+            replayLiveTrace(candidate, false);
+          }
         }
       }
     } catch {
@@ -403,6 +494,10 @@ export default function AdminArchitecturePage() {
     setSelectedNodeId(id);
     if (id) {
       setRightTab('inspector');
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setMobileTab('inspector');
+        setMobileSheetOpen(true);
+      }
     }
   }, []);
 
@@ -426,130 +521,283 @@ export default function AdminArchitecturePage() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#040814] text-slate-100">
-      {/* FULLSCREEN 3D THREE.JS ARCHITECTURE CANVAS */}
-      <Architecture3DScene
-        nodeStates={nodeStates}
-        selectedNodeId={selectedNodeId}
-        onSelectNode={handleSelectNode}
-        activeNodeIds={activeNodeIds}
-        errorNodeId={errorNodeId}
-        packetQueue={packetQueue}
-        onPacketsConsumed={handlePacketsConsumed}
-        cameraPreset={cameraPreset}
-        presetVersion={presetVersion}
-        autoOrbit={autoOrbit}
-      />
+      {/* FULLSCREEN ARCHITECTURE CANVAS (3D Three.js OR 2D Interactive n8n) */}
+      {viewMode === '3d' ? (
+        <Architecture3DScene
+          nodeStates={nodeStates}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={handleSelectNode}
+          activeNodeIds={activeNodeIds}
+          errorNodeId={errorNodeId}
+          packetQueue={packetQueue}
+          onPacketsConsumed={handlePacketsConsumed}
+          cameraPreset={cameraPreset}
+          presetVersion={presetVersion}
+          autoOrbit={autoOrbit}
+        />
+      ) : (
+        <Architecture2DCanvas
+          nodeStates={nodeStates}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={handleSelectNode}
+          activeNodeIds={activeNodeIds}
+          errorNodeId={errorNodeId}
+          packetQueue={packetQueue}
+          onPacketsConsumed={handlePacketsConsumed}
+        />
+      )}
 
-      {/* FLOATING MINIMALIST TOP BAR: Back button (left) · Centered Logo · Camera & Presentation Controls (right) */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between px-4 py-3.5 sm:px-6">
-        {/* Left: Back to Dashboard */}
-        <div className="pointer-events-auto flex items-center gap-2">
-          <Link
-            to="/admin/dashboard"
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/75 px-3.5 py-2 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur-xl transition hover:border-brand-400/60 hover:bg-slate-900/90 sm:px-4 sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4 text-sky-400" />
-            <span className="hidden sm:inline">{tr('Back to Dashboard', 'Kembali ke Dashboard')}</span>
-            <span className="sm:hidden">{tr('Dashboard', 'Dashboard')}</span>
-          </Link>
-        </div>
+      {/* FLOATING MINIMALIST TOP BAR: Back button (left) · Centered Logo · 2D/3D + Live Mode Controls (right) */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 px-3 py-2.5 sm:px-6 sm:py-3.5">
+        <div className="relative flex items-center justify-between gap-2">
+          {/* Left: Back to Dashboard + Desktop 3D/2D Switcher */}
+          <div className="pointer-events-auto flex items-center gap-2">
+            <Link
+              to="/admin/dashboard"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/78 px-3 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur-xl transition hover:border-brand-400/60 hover:bg-slate-900/90 sm:h-10 sm:gap-2 sm:px-4 sm:text-sm"
+            >
+              <ArrowLeft className="h-4 w-4 text-sky-400" />
+              <span className="hidden md:inline">{tr('Back to Dashboard', 'Kembali ke Dashboard')}</span>
+              <span className="hidden sm:inline md:hidden">Dashboard</span>
+            </Link>
 
-        {/* Center: Farnovix Logo + Live Architecture Subtitle */}
-        <div className="pointer-events-auto absolute left-1/2 top-3.5 flex -translate-x-1/2 flex-col items-center">
-          <div className="rounded-2xl border border-white/10 bg-slate-950/70 px-4 py-1.5 shadow-lg backdrop-blur-xl">
-            <Logo light />
-          </div>
-          <span className="mt-1 hidden items-center gap-1.5 rounded-full border border-sky-400/20 bg-slate-950/70 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300 backdrop-blur-md md:inline-flex">
-            <Radio className="h-2.5 w-2.5 animate-pulse text-emerald-400" />
-            3D Live System Architecture
-          </span>
-        </div>
-
-        {/* Right: Cluster Badge, Camera Presets, Auto-Orbit, HUD Toggle */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-          <div
-            className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold backdrop-blur-xl lg:inline-flex ${
-              onlineServicesCount === totalServicesCount
-                ? 'border-emerald-500/35 bg-emerald-950/70 text-emerald-300'
-                : 'border-amber-500/40 bg-amber-950/75 text-amber-300'
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                onlineServicesCount === totalServicesCount
-                  ? 'animate-pulse bg-emerald-400'
-                  : 'animate-ping bg-amber-400'
-              }`}
-            />
-            {onlineServicesCount}/{totalServicesCount} Services
-          </div>
-
-          <div className="hidden items-center rounded-full border border-white/10 bg-slate-950/75 p-1 backdrop-blur-xl xl:flex">
-            {(
-              [
-                { id: 'iso', label: '3D Iso' },
-                { id: 'top', label: 'n8n Top' },
-                { id: 'services', label: 'Services' },
-                { id: 'gateway', label: 'Gateway' },
-              ] as { id: CameraPreset; label: string }[]
-            ).map((preset) => (
+            {/* 3D / 2D Mode Toggle (Desktop inline) */}
+            <div className="hidden items-center rounded-full border border-white/15 bg-slate-950/80 p-1 shadow-lg backdrop-blur-xl md:inline-flex">
               <button
-                key={preset.id}
                 type="button"
-                onClick={() => {
-                  setCameraPreset(preset.id);
-                  setPresetVersion((v) => v + 1);
-                }}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                  cameraPreset === preset.id
+                onClick={() => setViewMode('3d')}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
+                  viewMode === '3d'
                     ? 'bg-brand-600 text-white shadow'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {preset.label}
+                <Box className="h-3.5 w-3.5" />
+                3D
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setViewMode('2d')}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
+                  viewMode === '2d'
+                    ? 'bg-brand-600 text-white shadow'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Network className="h-3.5 w-3.5" />
+                2D n8n
+              </button>
+            </div>
           </div>
 
+          {/* Center: Farnovix Logo + Live Architecture Subtitle */}
+          <div className="pointer-events-auto absolute left-1/2 top-0 flex -translate-x-1/2 flex-col items-center">
+            <div className="rounded-2xl border border-white/10 bg-slate-950/75 px-3 py-1 shadow-lg backdrop-blur-xl sm:px-4 sm:py-1.5">
+              <Logo light />
+            </div>
+            <span className="mt-1 hidden items-center gap-1.5 rounded-full border border-sky-400/20 bg-slate-950/70 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300 backdrop-blur-md md:inline-flex">
+              <Radio
+                className={`h-2.5 w-2.5 ${
+                  liveMode && sseConnected ? 'animate-pulse text-emerald-400' : 'text-slate-500'
+                }`}
+              />
+              {viewMode === '3d' ? '3D' : '2D'} Live System Architecture
+            </span>
+          </div>
+
+          {/* Right: LIVE Mode Toggle, Cluster Badge, Camera Presets, Auto-Orbit, HUD Toggle */}
+          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+            {/* LIVE Real-Time Browser-Tab Watcher Toggle */}
+            <button
+              type="button"
+              onClick={() => setLiveMode((v) => !v)}
+              title={tr(
+                'Live Mode: Streams real requests from other browser tabs instantly in real-time',
+                'Mode Live: Menampilkan aliran data nyata dari tab browser lain secara real-time',
+              )}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold shadow-lg backdrop-blur-xl transition sm:px-3 sm:text-xs ${
+                liveMode
+                  ? 'border-emerald-400/50 bg-emerald-950/80 text-emerald-200'
+                  : 'border-white/15 bg-slate-950/75 text-slate-400 hover:text-white'
+              }`}
+            >
+              <span className="relative flex h-2 w-2">
+                {liveMode && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                    liveMode ? (sseConnected ? 'bg-emerald-400' : 'bg-amber-400') : 'bg-slate-500'
+                  }`}
+                />
+              </span>
+              <span>LIVE</span>
+              {liveMode && liveCount > 0 && (
+                <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200">
+                  {liveCount}
+                </span>
+              )}
+            </button>
+
+            <div
+              className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold backdrop-blur-xl xl:inline-flex ${
+                onlineServicesCount === totalServicesCount
+                  ? 'border-emerald-500/35 bg-emerald-950/70 text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-950/75 text-amber-300'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  onlineServicesCount === totalServicesCount
+                    ? 'animate-pulse bg-emerald-400'
+                    : 'animate-ping bg-amber-400'
+                }`}
+              />
+              {onlineServicesCount}/{totalServicesCount}
+            </div>
+
+            {viewMode === '3d' && (
+              <>
+                <div className="hidden items-center rounded-full border border-white/10 bg-slate-950/75 p-1 backdrop-blur-xl 2xl:flex">
+                  {(
+                    [
+                      { id: 'iso', label: '3D Iso' },
+                      { id: 'top', label: 'n8n Top' },
+                      { id: 'services', label: 'Services' },
+                      { id: 'gateway', label: 'Gateway' },
+                    ] as { id: CameraPreset; label: string }[]
+                  ).map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setCameraPreset(preset.id);
+                        setPresetVersion((v) => v + 1);
+                      }}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        cameraPreset === preset.id
+                          ? 'bg-brand-600 text-white shadow'
+                          : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setAutoOrbit((v) => !v)}
+                  title={tr('Toggle 3D Auto-Orbit Presentation Mode', 'Mode Presentasi Auto-Orbit 3D')}
+                  className={`hidden h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur-xl transition md:inline-flex ${
+                    autoOrbit
+                      ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                      : 'border-white/15 bg-slate-950/75 text-slate-200 hover:bg-slate-900'
+                  }`}
+                >
+                  <Orbit className={`h-3.5 w-3.5 ${autoOrbit ? 'animate-spin' : ''}`} />
+                  <span className="hidden lg:inline">Orbit</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setPolling((v) => !v)}
+              title={polling ? tr('Pause telemetry polling', 'Jeda polling telemetri') : tr('Resume telemetry polling', 'Lanjutkan polling telemetri')}
+              className={`hidden h-9 w-9 items-center justify-center rounded-full border backdrop-blur-xl transition md:inline-flex ${
+                polling
+                  ? 'border-emerald-500/35 bg-slate-950/75 text-emerald-400 hover:bg-slate-900'
+                  : 'border-amber-500/40 bg-amber-950/70 text-amber-300'
+              }`}
+            >
+              {polling ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHudVisible((v) => !v)}
+              title={hudVisible ? tr('Hide HUD overlays', 'Sembunyikan panel HUD') : tr('Show HUD overlays', 'Tampilkan panel HUD')}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-950/75 text-slate-200 backdrop-blur-xl transition hover:bg-slate-900"
+            >
+              {hudVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile / Tablet Compact Row 2: 3D/2D Toggle + Orbit + Panel Drawer Button */}
+        <div className="pointer-events-auto mt-3 flex items-center justify-center gap-1.5 lg:hidden">
+          <div className="inline-flex items-center rounded-full border border-white/15 bg-slate-950/82 p-0.5 shadow-lg backdrop-blur-xl md:hidden">
+            <button
+              type="button"
+              onClick={() => setViewMode('3d')}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                viewMode === '3d' ? 'bg-brand-600 text-white' : 'text-slate-300'
+              }`}
+            >
+              <Box className="h-3 w-3" />
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('2d')}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                viewMode === '2d' ? 'bg-brand-600 text-white' : 'text-slate-300'
+              }`}
+            >
+              <Network className="h-3 w-3" />
+              2D n8n
+            </button>
+          </div>
+
+          {viewMode === '3d' && (
+            <button
+              type="button"
+              onClick={() => setAutoOrbit((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold backdrop-blur-xl md:hidden ${
+                autoOrbit
+                  ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                  : 'border-white/15 bg-slate-950/80 text-slate-200'
+              }`}
+            >
+              <Orbit className={`h-3 w-3 ${autoOrbit ? 'animate-spin' : ''}`} />
+              Orbit
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => setAutoOrbit((v) => !v)}
-            title={tr('Toggle 3D Auto-Orbit Presentation Mode', 'Mode Presentasi Auto-Orbit 3D')}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold backdrop-blur-xl transition ${
-              autoOrbit
-                ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
-                : 'border-white/15 bg-slate-950/75 text-slate-200 hover:bg-slate-900'
-            }`}
+            onClick={() => {
+              setMobileTab('telemetry');
+              setMobileSheetOpen(true);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/82 px-3 text-[11px] font-semibold text-sky-200 shadow-lg backdrop-blur-xl"
           >
-            <Orbit className={`h-3.5 w-3.5 ${autoOrbit ? 'animate-spin' : ''}`} />
-            <span className="hidden md:inline">Orbit</span>
+            <Cpu className="h-3 w-3 text-sky-400" />
+            <span>{telemetry ? `${telemetry.system.cpuUsagePercent.toFixed(0)}%` : 'CPU'}</span>
+            <span className="text-white/25">·</span>
+            <span>
+              {telemetry ? `${telemetry.system.memoryUsagePercent.toFixed(0)}% RAM` : 'RAM'}
+            </span>
           </button>
 
           <button
             type="button"
-            onClick={() => setPolling((v) => !v)}
-            title={polling ? tr('Pause live polling', 'Jeda polling live') : tr('Resume live polling', 'Lanjutkan polling live')}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-xl transition ${
-              polling
-                ? 'border-emerald-500/35 bg-slate-950/75 text-emerald-400 hover:bg-slate-900'
-                : 'border-amber-500/40 bg-amber-950/70 text-amber-300'
-            }`}
+            onClick={() => {
+              setMobileTab('services');
+              setMobileSheetOpen(true);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-brand-400/35 bg-brand-950/80 px-3 text-[11px] font-bold text-white shadow-lg backdrop-blur-xl"
           >
-            {polling ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setHudVisible((v) => !v)}
-            title={hudVisible ? tr('Hide HUD overlays', 'Sembunyikan panel HUD') : tr('Show HUD overlays', 'Tampilkan panel HUD')}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-950/75 text-slate-200 backdrop-blur-xl transition hover:bg-slate-900"
-          >
-            {hudVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            <SlidersHorizontal className="h-3 w-3 text-sky-300" />
+            <span>
+              {onlineServicesCount}/{totalServicesCount}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* LEFT FLOATING HUD: REAL-TIME HOST CPU, RAM, DISK, UPTIME & INFRASTRUCTURE */}
+      {/* LEFT FLOATING HUD (Desktop >= lg): REAL-TIME HOST CPU, RAM, DISK, UPTIME & INFRASTRUCTURE */}
       <AnimatePresence>
         {hudVisible && (
           <motion.aside
@@ -557,7 +805,7 @@ export default function AdminArchitecturePage() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.22 }}
-            className="fixed left-4 top-20 z-20 hidden w-[276px] space-y-2.5 md:block"
+            className="fixed left-4 top-20 z-20 hidden w-[276px] space-y-2.5 lg:block"
           >
             <div className="rounded-2xl border border-white/10 bg-slate-950/78 p-3.5 shadow-2xl backdrop-blur-xl">
               <div className="flex items-center justify-between">
@@ -713,7 +961,7 @@ export default function AdminArchitecturePage() {
         )}
       </AnimatePresence>
 
-      {/* RIGHT FLOATING HUD: SERVICE POWER CONTROL + NODE INSPECTOR + LIVE TRAFFIC */}
+      {/* RIGHT FLOATING HUD (Desktop >= lg): SERVICE POWER CONTROL + NODE INSPECTOR + LIVE TRAFFIC */}
       <AnimatePresence>
         {hudVisible && (
           <motion.aside
@@ -721,7 +969,7 @@ export default function AdminArchitecturePage() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 20 }}
             transition={{ duration: 0.22 }}
-            className="fixed right-4 top-20 z-20 flex max-h-[calc(100vh-12.5rem)] w-[310px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950/80 shadow-2xl backdrop-blur-xl sm:w-[330px]"
+            className="fixed right-4 top-20 z-20 hidden max-h-[calc(100vh-12.5rem)] w-[320px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950/80 shadow-2xl backdrop-blur-xl lg:flex xl:w-[330px]"
           >
             {/* Tabs */}
             <div className="grid grid-cols-3 border-b border-white/10 p-1.5 text-[11px] font-semibold">
@@ -978,19 +1226,65 @@ export default function AdminArchitecturePage() {
               )}
 
               {rightTab === 'traffic' && (
-                <div className="space-y-2">
-                  <p className="px-1 text-[11px] text-slate-400">
-                    {tr(
-                      'Real requests passing through API Gateway animate automatically in 3D. Click any row to replay.',
-                      'Request nyata yang masuk lewat API Gateway otomatis teranimasi di 3D. Klik baris untuk memutar ulang.',
-                    )}
-                  </p>
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/35 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            liveMode && sseConnected ? 'animate-pulse bg-emerald-400' : 'bg-slate-500'
+                          }`}
+                        />
+                        {liveMode
+                          ? sseConnected
+                            ? tr('Live SSE Connected (<5ms)', 'Live SSE Terhubung (<5ms)')
+                            : tr('Connecting Live Stream...', 'Menghubungkan Live Stream...')
+                          : tr('Live Mode Paused', 'Mode Live Dijeda')}
+                      </span>
+                      <a
+                        href="/register"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[10px] font-semibold text-white transition hover:bg-brand-600"
+                      >
+                        {tr('Test Tab', 'Buka Tab')}
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-300">
+                      {tr(
+                        'Open another tab to register, login, or buy a ticket — packets stream across services here instantly.',
+                        'Buka tab baru lalu daftar akun, login, atau beli tiket — paket data langsung mengalir antar service di sini.',
+                      )}
+                    </p>
+                    <div className="mt-2 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setLiveActionsOnly(false)}
+                        className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
+                          !liveActionsOnly ? 'bg-brand-600 text-white' : 'bg-white/5 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {tr('All Traffic', 'Semua Request')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLiveActionsOnly(true)}
+                        className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
+                          liveActionsOnly ? 'bg-brand-600 text-white' : 'bg-white/5 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {tr('User Actions Only', 'Aksi User Saja')}
+                      </button>
+                    </div>
+                  </div>
+
                   {telemetry && telemetry.recentTraces.length > 0 ? (
                     telemetry.recentTraces.map((trace) => (
                       <button
                         key={trace.id}
                         type="button"
-                        onClick={() => replayLiveTrace(trace)}
+                        onClick={() => replayLiveTrace(trace, true)}
                         className="w-full rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-left transition hover:border-sky-400/40 hover:bg-sky-500/10"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -1040,6 +1334,333 @@ export default function AdminArchitecturePage() {
         )}
       </AnimatePresence>
 
+      {/* MOBILE / TABLET BOTTOM SHEET DRAWER (< lg): Full Telemetry, Services ON/OFF, Node Inspector & Live Feed */}
+      <AnimatePresence>
+        {mobileSheetOpen && (
+          <>
+            <motion.div
+              key="arch-mobile-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSheetOpen(false)}
+              className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden"
+            />
+            <motion.div
+              key="arch-mobile-sheet"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+              className="fixed inset-x-0 bottom-0 z-50 flex max-h-[76vh] flex-col overflow-hidden rounded-t-3xl border-t border-white/15 bg-slate-950/95 shadow-2xl backdrop-blur-2xl lg:hidden"
+            >
+              {/* Drag handle + Header */}
+              <div className="flex flex-col items-center border-b border-white/10 px-4 pb-2.5 pt-2.5">
+                <span className="mb-2 h-1 w-10 rounded-full bg-white/25" />
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div className="grid flex-1 grid-cols-4 gap-1 rounded-xl bg-white/[0.04] p-1 text-[11px] font-semibold">
+                    {(
+                      [
+                        { id: 'telemetry', label: 'CPU/RAM' },
+                        { id: 'services', label: 'Services' },
+                        { id: 'inspector', label: 'Node' },
+                        { id: 'traffic', label: 'Live' },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setMobileTab(t.id)}
+                        className={`rounded-lg py-1.5 transition ${
+                          mobileTab === t.id
+                            ? 'bg-brand-600 text-white shadow'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSheetOpen(false)}
+                    aria-label="Close panel"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/10 bg-white/5 text-slate-300 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Mobile Sheet Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-4 pb-6">
+                {mobileTab === 'telemetry' && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                        <p className="text-[10px] text-slate-400">CPU ({telemetry?.system.cpuCores ?? '—'}c)</p>
+                        <p className="mt-1 font-mono text-base font-extrabold text-sky-300">
+                          {telemetry ? `${telemetry.system.cpuUsagePercent.toFixed(1)}%` : '—'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                        <p className="text-[10px] text-slate-400">RAM</p>
+                        <p className="mt-1 font-mono text-base font-extrabold text-emerald-300">
+                          {telemetry ? `${telemetry.system.memoryUsagePercent.toFixed(0)}%` : '—'}
+                        </p>
+                        <p className="font-mono text-[9px] text-slate-400">
+                          {telemetry
+                            ? `${(telemetry.system.memoryUsedMb / 1024).toFixed(1)}/${(telemetry.system.memoryTotalMb / 1024).toFixed(1)}G`
+                            : '—'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
+                        <p className="text-[10px] text-slate-400">Disk</p>
+                        <p className="mt-1 font-mono text-base font-extrabold text-violet-300">
+                          {telemetry ? `${telemetry.system.diskUsagePercent.toFixed(0)}%` : '—'}
+                        </p>
+                        <p className="font-mono text-[9px] text-slate-400">
+                          {telemetry ? `${telemetry.system.diskUsedGb}/${telemetry.system.diskTotalGb}G` : '—'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-xl bg-white/[0.04] p-2">
+                        <p className="text-[9px] uppercase text-slate-400">Req/Min</p>
+                        <p className="font-mono text-xs font-bold text-white">
+                          {telemetry?.traffic.requestsPerMinute ?? 0}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white/[0.04] p-2">
+                        <p className="text-[9px] uppercase text-slate-400">Total Req</p>
+                        <p className="font-mono text-xs font-bold text-sky-300">
+                          {telemetry?.traffic.totalRequests ?? 0}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white/[0.04] p-2">
+                        <p className="text-[9px] uppercase text-slate-400">Uptime</p>
+                        <p className="font-mono text-[11px] font-bold text-emerald-300">
+                          {telemetry ? formatUptime(telemetry.system.uptimeSeconds) : '—'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Data & Broker Layer
+                      </p>
+                      {(telemetry?.infrastructure ?? []).map((inf) => (
+                        <div
+                          key={inf.name}
+                          className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                inf.status === 'ok' ? 'bg-emerald-400' : 'bg-rose-500'
+                              }`}
+                            />
+                            <span className="text-xs font-semibold text-white">{inf.label}</span>
+                          </div>
+                          <span
+                            className={`font-mono text-[11px] font-bold ${
+                              inf.status === 'ok' ? 'text-emerald-300' : 'text-rose-400'
+                            }`}
+                          >
+                            {inf.status === 'ok' ? `${inf.latencyMs ?? 1}ms` : 'DOWN'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {mobileTab === 'services' && (
+                  <div className="space-y-2">
+                    {(telemetry?.services ?? []).map((svc) => {
+                      const isOnline = svc.status === 'ok';
+                      const isBusy = Boolean(busyService[svc.name]);
+                      return (
+                        <div
+                          key={svc.name}
+                          className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 ${
+                            isOnline
+                              ? 'border-white/10 bg-white/[0.03]'
+                              : 'border-rose-500/40 bg-rose-950/35'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  isOnline ? 'bg-emerald-400' : 'animate-pulse bg-rose-500'
+                                }`}
+                              />
+                              <span className="truncate font-mono text-xs font-bold text-white">
+                                {svc.name}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-400">:{svc.port}</span>
+                            </div>
+                            <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+                              {isOnline ? `${svc.latencyMs ?? 1}ms` : 'OFFLINE'}
+                              {typeof svc.memoryMb === 'number' ? ` · ${svc.memoryMb.toFixed(1)} MB` : ''}
+                            </p>
+                          </div>
+
+                          {svc.controllable ? (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleServiceAction(svc.name, isOnline ? 'stop' : 'start')}
+                                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                                  isOnline
+                                    ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40'
+                                    : 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                                }`}
+                              >
+                                {isBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Power className="h-3 w-3" />}
+                                {isOnline ? 'OFF' : 'ON'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleServiceAction(svc.name, 'restart')}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-300"
+                              >
+                                <RotateCw className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`} />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="rounded-md bg-brand-500/20 px-2 py-0.5 text-[10px] font-bold text-brand-300">
+                              HUB
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {mobileTab === 'inspector' && (
+                  <div>
+                    {selectedSpec ? (
+                      <div className="space-y-3">
+                        <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
+                              style={{ backgroundColor: `${selectedSpec.accentHex}33`, color: selectedSpec.accentHex }}
+                            >
+                              {selectedSpec.category}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                nodeStates[selectedSpec.id]?.status === 'down'
+                                  ? 'bg-rose-500/20 text-rose-300'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
+                              {(nodeStates[selectedSpec.id]?.status ?? 'ok').toUpperCase()}
+                            </span>
+                          </div>
+                          <h3 className="mt-2 text-base font-extrabold text-white">{selectedSpec.label}</h3>
+                          <p className="font-mono text-[11px] text-sky-300">
+                            {selectedSpec.tech}
+                            {selectedSpec.port ? ` · :${selectedSpec.port}` : ''}
+                          </p>
+                          <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                            {isEn ? selectedSpec.description : selectedSpec.descriptionId}
+                          </p>
+                        </div>
+
+                        {selectedSpec.controllable && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={Boolean(busyService[selectedSpec.id])}
+                              onClick={() =>
+                                void handleServiceAction(
+                                  selectedSpec.id,
+                                  nodeStates[selectedSpec.id]?.status === 'down' ? 'start' : 'stop',
+                                )
+                              }
+                              className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-bold ${
+                                nodeStates[selectedSpec.id]?.status === 'down'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-rose-600 text-white'
+                              }`}
+                            >
+                              <Power className="h-3.5 w-3.5" />
+                              {nodeStates[selectedSpec.id]?.status === 'down'
+                                ? tr('Start Service', 'Hidupkan')
+                                : tr('Stop Service', 'Matikan')}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(busyService[selectedSpec.id])}
+                              onClick={() => void handleServiceAction(selectedSpec.id, 'restart')}
+                              className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 text-xs font-bold text-white"
+                            >
+                              <RotateCw className="h-3.5 w-3.5" />
+                              Restart
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="py-6 text-center text-xs text-slate-400">
+                        {tr('Tap any node on the canvas to inspect it.', 'Ketuk node mana saja di kanvas untuk melihat detailnya.')}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {mobileTab === 'traffic' && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-950/35 px-3 py-2">
+                      <span className="text-[11px] font-bold text-emerald-300">
+                        {liveMode && sseConnected ? 'Live SSE (<5ms)' : 'Live Stream'}
+                      </span>
+                      <a
+                        href="/register"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1 text-[10px] font-bold text-white"
+                      >
+                        {tr('Open Test Tab', 'Buka Tab Test')}
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    </div>
+                    {(telemetry?.recentTraces ?? []).slice(0, 15).map((trace) => (
+                      <button
+                        key={trace.id}
+                        type="button"
+                        onClick={() => {
+                          setMobileSheetOpen(false);
+                          replayLiveTrace(trace, true);
+                        }}
+                        className="w-full rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-left"
+                      >
+                        <div className="flex items-center justify-between font-mono text-[10px]">
+                          <span className="font-bold text-sky-300">
+                            {trace.method} · {trace.status}
+                          </span>
+                          <span className="text-slate-400">{trace.latencyMs}ms</span>
+                        </div>
+                        <p className="mt-1 truncate text-xs font-semibold text-white">{trace.label}</p>
+                        <p className="truncate font-mono text-[10px] text-slate-400">{trace.path}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* BOTTOM FLOATING n8n INTERACTIVE WORKFLOW BAR + STEP TIMELINE */}
       <AnimatePresence>
         {hudVisible && (
@@ -1048,7 +1669,7 @@ export default function AdminArchitecturePage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
             transition={{ duration: 0.22 }}
-            className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2.5 px-4"
+            className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-2.5 sm:bottom-4 sm:gap-2.5 sm:px-4"
           >
             {/* Active n8n Step-by-Step Execution Strip */}
             <AnimatePresence>
@@ -1058,7 +1679,7 @@ export default function AdminArchitecturePage() {
                   initial={{ opacity: 0, y: 10, scale: 0.96 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10 }}
-                  className="pointer-events-auto w-full max-w-3xl rounded-2xl border border-white/15 bg-slate-950/88 px-4 py-3 shadow-2xl backdrop-blur-xl"
+                  className="pointer-events-auto max-h-36 w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/90 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl sm:max-h-none sm:px-4 sm:py-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1130,8 +1751,8 @@ export default function AdminArchitecturePage() {
             </AnimatePresence>
 
             {/* Interactive Presentation Scenario Dock */}
-            <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/12 bg-slate-950/82 p-2 shadow-2xl backdrop-blur-xl no-scrollbar">
-              <span className="hidden items-center gap-1.5 px-2.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 sm:inline-flex">
+            <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/12 bg-slate-950/85 p-1.5 shadow-2xl backdrop-blur-xl no-scrollbar sm:p-2">
+              <span className="hidden items-center gap-1.5 px-2.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 md:inline-flex">
                 <Sparkles className="h-3.5 w-3.5" />
                 {tr('Simulate Flow', 'Simulasi Alur')}
               </span>
@@ -1140,7 +1761,7 @@ export default function AdminArchitecturePage() {
                   key={wf.id}
                   type="button"
                   onClick={() => runWorkflowScenario(wf)}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-sky-400/50 hover:bg-white/12 active:scale-[0.98]"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-sky-400/50 hover:bg-white/12 active:scale-[0.98] sm:gap-2 sm:px-3 sm:py-2 sm:text-xs"
                 >
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: wf.color }} />
                   <span>{isEn ? wf.title : wf.titleId}</span>

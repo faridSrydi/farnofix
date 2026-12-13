@@ -100,6 +100,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "farnovix-common",
+ "futures-lite 2.7.0",
  "reqwest",
  "serde",
  "serde_json",

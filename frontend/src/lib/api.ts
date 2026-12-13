@@ -530,6 +530,11 @@ export const api = {
   architecture: {
     telemetry: () =>
       request<ArchitectureTelemetryResponse>('/admin/architecture/telemetry', { timeoutMs: 8000 }),
+    streamUrl: () => {
+      const token = getAuthToken();
+      const base = API_BASE.replace(/\/$/, '');
+      return `${base}/admin/architecture/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    },
     controlService: (service: string, action: 'start' | 'stop' | 'restart') =>
       request<{ service: string; action: string; status: string; latencyMs?: number | null }>(
         `/admin/architecture/services/${encodeURIComponent(service)}/${action}`,
@@ -585,6 +590,7 @@ export interface ArchitectureLiveTrace {
   flowKey: string;
   label: string;
   nodes: string[];
+  isAction?: boolean;
 }
 
 export interface ArchitectureTelemetryResponse {
