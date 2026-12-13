@@ -10,7 +10,13 @@ import { openMidtransSnap } from '../../lib/midtrans';
 import { useI18n } from '../../lib/i18n';
 import type { Attendee, EventItem, Transaction } from '../../types';
 import { todayIso } from '../../utils';
-import { downloadAllTicketImages, downloadTicketImage, printTickets, type TicketCardInput } from '../../utils/ticketExport';
+import {
+  downloadAllTicketImages,
+  downloadTicketImage,
+  FARNOVIX_BLUE_PATTERN_CSS,
+  printTickets,
+  type TicketCardInput,
+} from '../../utils/ticketExport';
 import { Button, EmptyState, Input, PageHeader, StatusBadge, Tabs } from '../../components/ui/primitives';
 import { Modal } from '../../components/ui/Modal';
 import { QrCode } from '../../components/ui/QrCode';
@@ -237,6 +243,7 @@ export default function MyTicket() {
         status: tr('Status', 'Status'),
         valid: tr('Valid', 'Belum digunakan'),
         checkedIn: tr('Checked in', 'Sudah digunakan'),
+        scanHint: tr('Show this QR code at the venue entrance', 'Tunjukkan QR Code ini saat masuk venue'),
       },
     };
     const list: (Attendee | null)[] = detail.tickets.length > 0 ? detail.tickets : [null];
@@ -553,84 +560,113 @@ export default function MyTicket() {
               </dl>
             )}
 
-            {(isDetailPaid ? (detail.tickets.length > 0 ? detail.tickets : [null]) : [null]).map((a, i, arr) => (
-              <div key={a?.id ?? `order-${i}`} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                <div className="relative overflow-hidden p-5 text-white" style={{ background: `linear-gradient(135deg, ${detail.event.posterFrom}, ${detail.event.posterTo})` }}>
-                  {detail.event.posterImage && (
-                    <>
-                      <img src={detail.event.posterImage} alt={detail.event.title} className="absolute inset-0 h-full w-full object-cover opacity-35" />
-                      <div className="absolute inset-0 bg-slate-950/50" />
-                    </>
-                  )}
-                  <div className="relative">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-white/80">{detail.event.city}</p>
-                      <StatusBadge value={detail.tx.status} />
+            <div className="space-y-6">
+              {(isDetailPaid ? (detail.tickets.length > 0 ? detail.tickets : [null]) : [null]).map((a, i, arr) => (
+                <div
+                  key={a?.id ?? `order-${i}`}
+                  className="mx-auto max-w-[440px] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"
+                >
+                  {/* Header Biru Berpola Farnovix (identik dengan banner CTA & PNG unduhan) */}
+                  <div
+                    className="relative overflow-hidden p-5 text-white sm:p-6"
+                    style={{
+                      backgroundImage: `${FARNOVIX_BLUE_PATTERN_CSS}, linear-gradient(135deg, #1D4ED8 0%, #1E3A8A 100%)`,
+                      backgroundSize: '76px 76px, 100% 100%',
+                    }}
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-sky-400/20 blur-2xl"
+                    />
+                    <div className="relative">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-blue-100/95">{detail.event.city}</p>
+                        <StatusBadge value={detail.tx.status} />
+                      </div>
+                      <p className="mt-2.5 text-xl font-bold leading-snug">{detail.event.title}</p>
+                      <p className="mt-2 text-sm text-blue-100/95">{formatDate(detail.event.startDate)} - {detail.event.time}</p>
+                      <p className="mt-0.5 text-sm text-blue-100/85">{detail.event.venue}</p>
                     </div>
-                    <p className="mt-1 text-xl font-semibold">{detail.event.title}</p>
-                    <p className="mt-1 text-sm text-white/90">{formatDate(detail.event.startDate)} - {detail.event.time}</p>
-                    <p className="text-sm text-white/90">{detail.event.venue}</p>
                   </div>
-                </div>
-                <div className="grid gap-6 p-5 sm:grid-cols-[1fr_auto]">
-                  <dl className="grid grid-cols-2 gap-3 text-sm">
-                    <div><dt className="text-slate-500">{tr('Order code', 'Kode pesanan')}</dt><dd className="font-mono font-semibold">{detail.tx.code}</dd></div>
-                    <div><dt className="text-slate-500">{tr('Ticket tier', 'Kategori')}</dt><dd className="font-semibold">{a?.ticketName || detail.tx.ticketName}</dd></div>
+
+                  {/* Detail Metadata (2 kolom) */}
+                  <div className="p-5 sm:p-6">
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5 text-sm">
+                      <div><dt className="text-xs text-slate-500">{tr('Order code', 'Kode pesanan')}</dt><dd className="mt-0.5 font-mono font-bold text-slate-900">{detail.tx.code}</dd></div>
+                      <div><dt className="text-xs text-slate-500">{tr('Ticket tier', 'Kategori')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{a?.ticketName || detail.tx.ticketName}</dd></div>
+                      {isDetailPaid ? (
+                        <>
+                          <div><dt className="text-xs text-slate-500">{tr('Attendee', 'Pemegang tiket')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{a?.name || detail.tx.buyerName}</dd></div>
+                          <div><dt className="text-xs text-slate-500">{tr('Ticket', 'Tiket ke')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{i + 1} / {arr.length}</dd></div>
+                          <div><dt className="text-xs text-slate-500">{tr('Ordered at', 'Dibeli')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{formatDateTime(detail.tx.createdAt)}</dd></div>
+                          <div>
+                            <dt className="text-xs text-slate-500">{tr('Status', 'Status')}</dt>
+                            <dd className={`mt-0.5 font-semibold ${a?.checkedIn ? 'text-amber-700' : 'text-emerald-700'}`}>
+                              {a?.checkedIn ? tr('Checked in', 'Sudah digunakan') : tr('Valid', 'Belum digunakan')}
+                            </dd>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div><dt className="text-xs text-slate-500">{tr('Quantity', 'Jumlah')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{detail.tx.qty} {tr('ticket(s)', 'tiket')}</dd></div>
+                          <div><dt className="text-xs text-slate-500">{tr('Total paid', 'Total bayar')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{formatPrice(detail.tx.total)}</dd></div>
+                          <div><dt className="text-xs text-slate-500">{tr('Method', 'Metode')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{detail.tx.method}</dd></div>
+                          <div><dt className="text-xs text-slate-500">{tr('Ordered at', 'Dibeli')}</dt><dd className="mt-0.5 font-semibold text-slate-900">{formatDateTime(detail.tx.createdAt)}</dd></div>
+                        </>
+                      )}
+                    </dl>
+                  </div>
+
+                  {/* Garis potong perforasi */}
+                  <div className="relative flex items-center px-4" aria-hidden="true">
+                    <span className="-ml-7 h-5 w-5 rounded-full border border-slate-200 bg-white" />
+                    <div className="w-full border-t border-dashed border-slate-300" />
+                    <span className="-mr-7 h-5 w-5 rounded-full border border-slate-200 bg-white" />
+                  </div>
+
+                  {/* Bagian bawah: QR Code besar di tengah */}
+                  <div className="flex flex-col items-center px-5 pb-6 pt-5 text-center sm:px-6">
                     {isDetailPaid ? (
                       <>
-                        <div><dt className="text-slate-500">{tr('Attendee', 'Pemegang tiket')}</dt><dd className="font-semibold">{a?.name || detail.tx.buyerName}</dd></div>
-                        <div><dt className="text-slate-500">{tr('Ticket', 'Tiket ke')}</dt><dd className="font-semibold">{i + 1} / {arr.length}</dd></div>
-                        <div><dt className="text-slate-500">{tr('Ordered at', 'Dibeli')}</dt><dd className="font-semibold">{formatDateTime(detail.tx.createdAt)}</dd></div>
-                        <div>
-                          <dt className="text-slate-500">{tr('Status', 'Status')}</dt>
-                          <dd className={`font-semibold ${a?.checkedIn ? 'text-amber-700' : 'text-emerald-700'}`}>
-                            {a?.checkedIn ? tr('Checked in', 'Sudah digunakan') : tr('Valid', 'Belum digunakan')}
-                          </dd>
+                        <div className="rounded-2xl border border-slate-200 bg-white p-1.5">
+                          <QrCode value={a?.qrPayload ?? a?.ticketCode ?? detail.tx.code} size={216} />
                         </div>
+                        <p className="mt-3 font-mono text-xs font-bold tracking-wide text-slate-900">{a?.ticketCode ?? detail.tx.code}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {tr('Show this QR code at the venue entrance', 'Tunjukkan QR Code ini saat masuk venue')}
+                        </p>
+                        {arr.length > 1 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            icon={Download}
+                            className="mt-3"
+                            loading={downloadingTarget === i}
+                            onClick={() => void handleDownloadOne(i)}
+                          >
+                            {tr(`Download Ticket #${i + 1}`, `Unduh Tiket #${i + 1}`)}
+                          </Button>
+                        )}
                       </>
                     ) : (
-                      <>
-                        <div><dt className="text-slate-500">{tr('Quantity', 'Jumlah')}</dt><dd className="font-semibold">{detail.tx.qty} {tr('ticket(s)', 'tiket')}</dd></div>
-                        <div><dt className="text-slate-500">{tr('Total paid', 'Total bayar')}</dt><dd className="font-semibold">{formatPrice(detail.tx.total)}</dd></div>
-                        <div><dt className="text-slate-500">{tr('Method', 'Metode')}</dt><dd className="font-semibold">{detail.tx.method}</dd></div>
-                        <div><dt className="text-slate-500">{tr('Ordered at', 'Dibeli')}</dt><dd className="font-semibold">{formatDateTime(detail.tx.createdAt)}</dd></div>
-                      </>
+                      <div className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-5 text-center">
+                        <Lock className="h-6 w-6 text-amber-600" />
+                        <p className="mt-2 text-xs font-bold text-amber-950">
+                          {isDetailPending
+                            ? tr('E-Ticket Locked', 'E-Ticket Terkunci')
+                            : tr('E-Ticket Unavailable', 'E-Ticket Tidak Tersedia')}
+                        </p>
+                        <p className="mt-1 text-[11px] leading-snug text-amber-800">
+                          {isDetailPending
+                            ? tr('Complete payment to unlock your QR code.', 'Selesaikan pembayaran untuk membuka kode QR.')
+                            : tr('This order is not active.', 'Pesanan ini tidak aktif.')}
+                        </p>
+                      </div>
                     )}
-                  </dl>
-                  {isDetailPaid ? (
-                    <div className="flex flex-col items-center gap-2">
-                      <QrCode value={a?.qrPayload ?? a?.ticketCode ?? detail.tx.code} size={130} />
-                      <p className="font-mono text-[11px] text-slate-500">{a?.ticketCode ?? detail.tx.code}</p>
-                      {arr.length > 1 && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          icon={Download}
-                          loading={downloadingTarget === i}
-                          onClick={() => void handleDownloadOne(i)}
-                        >
-                          {tr(`Download #${i + 1}`, `Unduh #${i + 1}`)}
-                        </Button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex max-w-[200px] flex-col items-center justify-center rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-4 text-center">
-                      <Lock className="h-6 w-6 text-amber-600" />
-                      <p className="mt-2 text-xs font-bold text-amber-950">
-                        {isDetailPending
-                          ? tr('E-Ticket Locked', 'E-Ticket Terkunci')
-                          : tr('E-Ticket Unavailable', 'E-Ticket Tidak Tersedia')}
-                      </p>
-                      <p className="mt-1 text-[11px] leading-snug text-amber-800">
-                        {isDetailPending
-                          ? tr('Complete payment to unlock your QR code.', 'Selesaikan pembayaran untuk membuka kode QR.')
-                          : tr('This order is not active.', 'Pesanan ini tidak aktif.')}
-                      </p>
-                    </div>
-                  )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
 
             {isDetailPaid && refundOpen && (
               <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">

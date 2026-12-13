@@ -145,9 +145,6 @@ mod tests {
                 city: Some("Jakarta".into()),
                 start_date: Some("2026-08-18".into()),
                 time: Some("19:00 WIB".into()),
-                poster_from: Some("#c2410c".into()),
-                poster_to: Some("#0f172a".into()),
-                poster_image: None,
             },
             "https://farnovix.web.id",
         );

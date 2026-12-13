@@ -65,9 +65,6 @@ pub struct EventDisplayMeta {
     pub city: Option<String>,
     pub start_date: Option<String>,
     pub time: Option<String>,
-    pub poster_from: Option<String>,
-    pub poster_to: Option<String>,
-    pub poster_image: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -156,16 +153,6 @@ pub fn generate_qr_png_bytes(payload: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-fn sanitize_hex_color<'a>(raw: Option<&'a str>, fallback: &'a str) -> &'a str {
-    let Some(s) = raw.map(str::trim) else {
-        return fallback;
-    };
-    let valid = (s.len() == 4 || s.len() == 7)
-        && s.starts_with('#')
-        && s.as_bytes()[1..].iter().all(|b| b.is_ascii_hexdigit());
-    if valid { s } else { fallback }
-}
-
 async fn fetch_event_meta(cfg: &EmailConfig, event_id: &str) -> EventDisplayMeta {
     if event_id.is_empty() {
         return EventDisplayMeta::default();
@@ -192,9 +179,6 @@ async fn fetch_event_meta(cfg: &EmailConfig, event_id: &str) -> EventDisplayMeta
         city: data.get("city").and_then(|v| v.as_str()).map(ToString::to_string),
         start_date: data.get("startDate").and_then(|v| v.as_str()).map(ToString::to_string),
         time: data.get("time").and_then(|v| v.as_str()).map(ToString::to_string),
-        poster_from: data.get("posterFrom").and_then(|v| v.as_str()).map(ToString::to_string),
-        poster_to: data.get("posterTo").and_then(|v| v.as_str()).map(ToString::to_string),
-        poster_image: data.get("posterImage").and_then(|v| v.as_str()).map(ToString::to_string),
     }
 }
 
@@ -243,17 +227,8 @@ pub fn render_ticket_issued_email(
         _ => "Sesuai jadwal acara".to_string(),
     };
 
-    let poster_from = sanitize_hex_color(event_meta.poster_from.as_deref(), "#1d4ed8");
-    let poster_to = sanitize_hex_color(event_meta.poster_to.as_deref(), "#0f172a");
-    let header_bg_style = match event_meta.poster_image.as_deref().filter(|u| u.starts_with("https://") || u.starts_with("http://")) {
-        Some(url) => format!(
-            "background-color:{poster_from};background-image:linear-gradient(rgba(2,6,23,0.58),rgba(2,6,23,0.68)),url('{url}');background-size:cover;background-position:center;",
-            url = html_escape(url)
-        ),
-        None => format!(
-            "background-color:{poster_from};background-image:linear-gradient(135deg,{poster_from},{poster_to});"
-        ),
-    };
+    // Header biru royal Farnovix konsisten dengan desain kartu E-Ticket portrait di web & PNG unduhan
+    let header_bg_style = "background-color:#1D4ED8;background-image:linear-gradient(135deg,#1D4ED8 0%,#1E3A8A 100%);";
 
     let tickets: Vec<IssuedTicketPayloadItem> = payload
         .get("tickets")
@@ -274,7 +249,7 @@ pub fn render_ticket_issued_email(
                     content_id: cid.clone(),
                 });
                 format!(
-                    r#"<img src="cid:{cid}" width="136" height="136" alt="QR Code {code}" style="display:block;margin:0 auto;border-radius:8px;background:#ffffff;" />"#,
+                    r#"<img src="cid:{cid}" width="220" height="220" alt="QR Code {code}" style="display:block;margin:0 auto;border:1px solid #e2e8f0;border-radius:14px;background:#ffffff;padding:6px;" />"#,
                     cid = html_escape(&cid),
                     code = html_escape(&item.ticket_code),
                 )
@@ -288,65 +263,67 @@ pub fn render_ticket_issued_email(
             }
         };
 
-        // Desain kartu E-Ticket disamakan 1:1 dengan kartu E-Ticket di web & PNG unduhan
+        // Desain kartu E-Ticket portrait biru Farnovix (identik dengan web & PNG unduhan, QR besar di bawah)
         ticket_cards_html.push_str(&format!(
             r#"
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;overflow:hidden;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:440px;margin:18px auto 0;border:1px solid #e2e8f0;border-radius:20px;background:#ffffff;overflow:hidden;">
               <tr>
-                <td style="{header_bg_style}padding:20px;color:#ffffff;">
+                <td style="{header_bg_style}padding:22px 24px;color:#ffffff;">
                   <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                     <tr>
-                      <td style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:rgba(255,255,255,0.85);">{city_upper}</td>
+                      <td style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:#dbeafe;">{city_upper}</td>
                       <td align="right">
-                        <span style="display:inline-block;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;">Lunas</span>
+                        <span style="display:inline-block;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;padding:4px 11px;border-radius:999px;">Lunas</span>
                       </td>
                     </tr>
                   </table>
-                  <div style="margin-top:6px;font-size:19px;line-height:1.3;font-weight:700;color:#ffffff;">{event_title}</div>
-                  <div style="margin-top:4px;font-size:13px;color:rgba(255,255,255,0.92);">{schedule_line}</div>
-                  <div style="margin-top:2px;font-size:13px;color:rgba(255,255,255,0.88);">{venue_line}</div>
+                  <div style="margin-top:10px;font-size:20px;line-height:1.3;font-weight:700;color:#ffffff;">{event_title}</div>
+                  <div style="margin-top:8px;font-size:13px;color:#e0f2fe;">{schedule_line}</div>
+                  <div style="margin-top:2px;font-size:13px;color:#dbeafe;">{venue_line}</div>
                 </td>
               </tr>
               <tr>
-                <td style="padding:20px;background:#ffffff;">
+                <td style="padding:20px 24px 16px;background:#ffffff;">
                   <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                     <tr>
-                      <td valign="top" style="padding-right:16px;">
-                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                          <tr>
-                            <td width="50%" valign="top" style="padding:0 10px 12px 0;">
-                              <div style="font-size:12px;color:#64748b;">Kode pesanan</div>
-                              <div style="margin-top:2px;font-family:monospace;font-size:13px;font-weight:700;color:#0f172a;">{order}</div>
-                            </td>
-                            <td width="50%" valign="top" style="padding:0 0 12px 0;">
-                              <div style="font-size:12px;color:#64748b;">Kategori</div>
-                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#0f172a;">{tier}</div>
-                            </td>
-                          </tr>
-                          <tr>
-                            <td width="50%" valign="top" style="padding:0 10px 12px 0;">
-                              <div style="font-size:12px;color:#64748b;">Pemegang tiket</div>
-                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#0f172a;">{attendee}</div>
-                            </td>
-                            <td width="50%" valign="top" style="padding:0 0 12px 0;">
-                              <div style="font-size:12px;color:#64748b;">Tiket ke</div>
-                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#0f172a;">{num} / {total_cards}</div>
-                            </td>
-                          </tr>
-                          <tr>
-                            <td colspan="2" valign="top" style="padding:0;">
-                              <div style="font-size:12px;color:#64748b;">Status</div>
-                              <div style="margin-top:2px;font-size:13px;font-weight:600;color:#047857;">Belum digunakan</div>
-                            </td>
-                          </tr>
-                        </table>
+                      <td width="50%" valign="top" style="padding:0 10px 14px 0;">
+                        <div style="font-size:12px;color:#64748b;">Kode pesanan</div>
+                        <div style="margin-top:2px;font-family:monospace;font-size:13.5px;font-weight:700;color:#0f172a;">{order}</div>
                       </td>
-                      <td width="144" valign="top" align="center">
-                        {qr_img_html}
-                        <div style="margin-top:6px;font-family:monospace;font-size:11px;color:#64748b;">{code}</div>
+                      <td width="50%" valign="top" style="padding:0 0 14px 0;">
+                        <div style="font-size:12px;color:#64748b;">Kategori</div>
+                        <div style="margin-top:2px;font-size:13.5px;font-weight:600;color:#0f172a;">{tier}</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td width="50%" valign="top" style="padding:0 10px 14px 0;">
+                        <div style="font-size:12px;color:#64748b;">Pemegang tiket</div>
+                        <div style="margin-top:2px;font-size:13.5px;font-weight:600;color:#0f172a;">{attendee}</div>
+                      </td>
+                      <td width="50%" valign="top" style="padding:0 0 14px 0;">
+                        <div style="font-size:12px;color:#64748b;">Tiket ke</div>
+                        <div style="margin-top:2px;font-size:13.5px;font-weight:600;color:#0f172a;">{num} / {total_cards}</div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td colspan="2" valign="top" style="padding:0;">
+                        <div style="font-size:12px;color:#64748b;">Status</div>
+                        <div style="margin-top:2px;font-size:13.5px;font-weight:600;color:#047857;">Belum digunakan</div>
                       </td>
                     </tr>
                   </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:0 20px;">
+                  <div style="border-top:1.5px dashed #cbd5e1;height:1px;line-height:1px;">&nbsp;</div>
+                </td>
+              </tr>
+              <tr>
+                <td align="center" style="padding:22px 24px 24px;background:#ffffff;">
+                  {qr_img_html}
+                  <div style="margin-top:12px;font-family:monospace;font-size:13px;font-weight:700;color:#0f172a;">{code}</div>
+                  <div style="margin-top:4px;font-size:11.5px;color:#64748b;">Tunjukkan QR Code ini saat masuk venue (berlaku 1x check-in)</div>
                 </td>
               </tr>
             </table>
