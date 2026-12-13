@@ -668,3 +668,209 @@ export function AnimatedHelpIcon({
     </span>
   );
 }
+
+export type CheckoutIconName = 'checkout' | 'ticket' | 'buyer' | 'attendees' | 'payment' | 'confirm';
+
+/** Ikon SVG bergerak halus untuk halaman Checkout (header & setiap tahap pemesanan). */
+export function AnimatedCheckoutIcon({
+  name,
+  className = 'h-6 w-6 sm:h-7 sm:w-7',
+}: {
+  name: CheckoutIconName;
+  className?: string;
+}) {
+  const navy = '#152955';
+  const accent = '#2563EB';
+
+  if (name === 'checkout') {
+    return (
+      <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
+        <motion.svg
+          viewBox="0 0 32 32"
+          fill="none"
+          className="h-full w-full"
+          animate={{ y: [0, -1.6, 0] }}
+          transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          {/* Floating ticket card with animated sparkle */}
+          <motion.g
+            animate={{ rotate: [0, -5, 4, 0] }}
+            transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+            style={{ originX: '16px', originY: '16px' }}
+          >
+            <path
+              d="M4.5 11.2A2.2 2.2 0 0 1 6.7 9h18.6a2.2 2.2 0 0 1 2.2 2.2v2.4a2.6 2.6 0 0 0 0 5.2v2.4a2.2 2.2 0 0 1-2.2 2.2H6.7a2.2 2.2 0 0 1-2.2-2.2v-2.4a2.6 2.6 0 0 0 0-5.2v-2.4Z"
+              stroke={navy}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="#EFF6FF"
+            />
+            <motion.path
+              d="M12 9.8v12.8"
+              stroke={accent}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray="2.2 3"
+              animate={{ opacity: [0.4, 1, 0.4] }}
+              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+            />
+            <motion.path
+              d="M16.2 16.4l2.1 2.1 4.4-4.6"
+              stroke={accent}
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              pathLength={1}
+              strokeDasharray="1"
+              animate={{ strokeDashoffset: [1, 0, 0, 1] }}
+              transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', times: [0, 0.35, 0.8, 1] }}
+            />
+          </motion.g>
+          <motion.circle
+            cx="26.5"
+            cy="6.5"
+            r="2"
+            fill={accent}
+            animate={{ scale: [0.7, 1.3, 0.7], opacity: [0.5, 1, 0.5] }}
+            transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        </motion.svg>
+      </span>
+    );
+  }
+
+  if (name === 'ticket') {
+    return <AnimatedDetailIcon name="tickets" className={className} />;
+  }
+
+  if (name === 'buyer') {
+    return (
+      <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
+        <motion.svg
+          viewBox="0 0 28 28"
+          fill="none"
+          className="h-full w-full"
+          animate={{ y: [0, -1.2, 0] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <rect x="3.5" y="5.5" width="21" height="17" rx="3" stroke={navy} strokeWidth="2.1" />
+          <circle cx="10.25" cy="12" r="2.5" stroke={accent} strokeWidth="2" />
+          <path d="M6.8 18.5c.7-2 2.1-2.8 3.45-2.8s2.75.8 3.45 2.8" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+          <motion.path
+            d="M16.25 11.25h5"
+            stroke={navy}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray="1"
+            animate={{ strokeDashoffset: [0.8, 0, 0, 0.8] }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.path
+            d="M16.25 15.25h3.5"
+            stroke={navy}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray="1"
+            animate={{ strokeDashoffset: [0.85, 0, 0, 0.85] }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut', delay: 0.25 }}
+          />
+        </motion.svg>
+      </span>
+    );
+  }
+
+  if (name === 'attendees') {
+    return (
+      <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
+        <motion.svg viewBox="0 0 28 28" fill="none" className="h-full w-full">
+          <motion.g
+            animate={{ y: [0, -1.4, 0] }}
+            transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <circle cx="10.5" cy="9.75" r="3.25" stroke={navy} strokeWidth="2.1" />
+            <path d="M4.5 21.5c.8-3.4 3.2-5 6-5s5.2 1.6 6 5" stroke={navy} strokeWidth="2.1" strokeLinecap="round" />
+          </motion.g>
+          <motion.g
+            animate={{ y: [0, -1.4, 0] }}
+            transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
+          >
+            <circle cx="19.25" cy="11" r="2.5" stroke={accent} strokeWidth="2" />
+            <path d="M18.2 16.75c2.2.3 4.2 1.65 4.9 4.5" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+          </motion.g>
+        </motion.svg>
+      </span>
+    );
+  }
+
+  if (name === 'payment') {
+    return (
+      <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
+        <motion.svg
+          viewBox="0 0 28 28"
+          fill="none"
+          className="h-full w-full"
+          animate={{ rotate: [0, -3, 3, 0] }}
+          transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <rect x="3.5" y="6.25" width="21" height="15.5" rx="3" stroke={navy} strokeWidth="2.1" />
+          <path d="M3.5 11.25h21" stroke={navy} strokeWidth="2.1" />
+          <motion.rect
+            x="7"
+            y="14.75"
+            width="5.5"
+            height="3.25"
+            rx="1"
+            fill={accent}
+            animate={{ opacity: [0.45, 1, 0.45], scale: [0.95, 1.06, 0.95] }}
+            transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.path
+            d="M16 16.4h4.75"
+            stroke={navy}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray="1"
+            animate={{ strokeDashoffset: [0.75, 0, 0.75] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        </motion.svg>
+      </span>
+    );
+  }
+
+  // 'confirm' — animated shield with drawing checkmark & subtle ring pulse
+  return (
+    <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
+      <motion.svg
+        viewBox="0 0 28 28"
+        fill="none"
+        className="h-full w-full"
+        animate={{ y: [0, -1.2, 0] }}
+        transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+      >
+        <path
+          d="M14 3.5 22 6.8v6.1c0 5.3-3.45 9.75-8 11.6-4.55-1.85-8-6.3-8-11.6V6.8L14 3.5Z"
+          stroke={navy}
+          strokeWidth="2.1"
+          strokeLinejoin="round"
+          fill="#EFF6FF"
+        />
+        <motion.path
+          d="M10.2 14.3 12.8 16.9 18 11.5"
+          stroke={accent}
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          pathLength={1}
+          strokeDasharray="1"
+          animate={{ strokeDashoffset: [1, 0, 0, 1] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', times: [0, 0.35, 0.8, 1] }}
+        />
+      </motion.svg>
+    </span>
+  );
+}

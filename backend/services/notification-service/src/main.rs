@@ -45,6 +45,8 @@ async fn main() -> anyhow::Result<()> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
     let email_from = env_or("EMAIL_FROM", "Farnovix <no-reply@farnovix.web.id>");
+    let event_service_url = env_or("EVENT_SERVICE_URL", "http://127.0.0.1:8082");
+    let public_app_url = env_or("PUBLIC_APP_URL", "https://farnovix.web.id");
     let turnstile_secret = std::env::var("TURNSTILE_SECRET_KEY")
         .ok()
         .map(|s| s.trim().to_string())
@@ -58,7 +60,12 @@ async fn main() -> anyhow::Result<()> {
     let pool = connect_pool(&db_url, 10, 10).await?;
     sqlx::migrate!("../../migrations/notification_db").run(&pool).await?;
 
-    let email_cfg = consumer::EmailConfig::from_env(resend_key, email_from);
+    let email_cfg = consumer::EmailConfig::from_env(
+        resend_key,
+        email_from,
+        event_service_url,
+        public_app_url,
+    );
     consumer::spawn_notification_consumer(rmq_url, pool.clone(), email_cfg);
 
     let app = build_router(
@@ -110,6 +117,46 @@ mod tests {
         assert_eq!(to, "rina@mail.com");
         assert!(subject.contains("FNX-260001"));
         assert!(html.contains("FNX-260001"));
+    }
+
+    #[test]
+    fn renders_ticket_issued_email_with_valid_qr_png_attachment() {
+        let qr_payload = "FNX|FNX-260001-01|00000000-0000-4000-a000-000000000001|abcdef1234567890";
+        let png = consumer::generate_qr_png_bytes(qr_payload).expect("qr png");
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "must be valid PNG header");
+
+        let rendered = consumer::render_ticket_issued_email(
+            &serde_json::json!({
+                "orderCode": "FNX-260001",
+                "buyerName": "Rina Pratama",
+                "buyerEmail": "rina@mail.com",
+                "ticketName": "VIP Early Bird",
+                "qty": 1,
+                "tickets": [{
+                    "ticketCode": "FNX-260001-01",
+                    "attendeeName": "Rina Pratama",
+                    "attendeeEmail": "rina@mail.com",
+                    "qrPayload": qr_payload
+                }]
+            }),
+            &consumer::EventDisplayMeta {
+                title: Some("Konser Senja Nusantara".into()),
+                venue: Some("Istora Senayan".into()),
+                city: Some("Jakarta".into()),
+                start_date: Some("2026-08-18".into()),
+                time: Some("19:00 WIB".into()),
+            },
+            "https://farnovix.web.id",
+        );
+
+        assert_eq!(rendered.to, "rina@mail.com");
+        assert!(rendered.subject.contains("FNX-260001"));
+        assert!(rendered.html.contains("Konser Senja Nusantara"));
+        assert!(rendered.html.contains("cid:qr-fnx-260001-01"));
+        assert_eq!(rendered.attachments.len(), 1);
+        assert_eq!(rendered.attachments[0].content_id, "qr-fnx-260001-01");
+        assert_eq!(rendered.attachments[0].filename, "eticket-FNX-260001-01.png");
+        assert!(!rendered.attachments[0].content.is_empty());
     }
 
     #[tokio::test]

@@ -150,17 +150,48 @@ export function Tabs<T extends string>({
 
 export function Stepper({ steps, current }: { steps: string[]; current: number }) {
   return (
-    <ol className="no-scrollbar flex items-center gap-2 overflow-x-auto px-1 py-1.5">
+    <ol className="flex w-full items-center justify-between gap-1.5 py-1">
       {steps.map((label, i) => {
         const done = i < current;
         const active = i === current;
         return (
-          <li key={label} className="flex shrink-0 items-center gap-2">
-            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${done ? 'bg-brand-700 text-white' : active ? 'border-2 border-brand-600 bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-500'}`}>
-              {i + 1}
+          <li
+            key={label}
+            className={`flex min-w-0 items-center gap-1.5 ${i < steps.length - 1 ? 'flex-1' : 'shrink-0'}`}
+          >
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all ${
+                done
+                  ? 'bg-brand-600 text-white shadow-sm'
+                  : active
+                    ? 'border-2 border-brand-600 bg-brand-50 text-brand-700 ring-4 ring-brand-100/70'
+                    : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              {done ? (
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+                  <path d="M3.5 8.5 6.5 11.5 12.5 5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : (
+                i + 1
+              )}
             </span>
-            <span className={`text-sm font-medium ${active ? 'text-slate-900' : 'text-slate-500'}`}>{label}</span>
-            {i < steps.length - 1 && <span className="mx-1 h-px w-6 bg-slate-200 sm:w-10" />}
+            <span
+              className={`truncate text-xs font-semibold transition-colors xl:text-[13px] ${
+                active ? 'text-slate-900' : done ? 'text-slate-700' : 'text-slate-400'
+              }`}
+            >
+              {label}
+            </span>
+            {i < steps.length - 1 && (
+              <span className="mx-1 h-[2px] min-w-[12px] flex-1 overflow-hidden rounded-full bg-slate-200">
+                <span
+                  className={`block h-full rounded-full bg-brand-600 transition-all duration-300 ${
+                    done ? 'w-full' : 'w-0'
+                  }`}
+                />
+              </span>
+            )}
           </li>
         );
       })}

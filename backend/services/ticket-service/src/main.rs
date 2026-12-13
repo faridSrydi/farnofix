@@ -58,13 +58,15 @@ async fn main() -> anyhow::Result<()> {
     let pool = connect_pool(&db_url, 15, 10).await?;
     sqlx::migrate!("../../migrations/ticket_db").run(&pool).await?;
 
-    // Background consumer: generates HMAC-signed E-Tickets on payment.completed & voids on refund.approved
-    consumer::spawn_ticket_consumer(rmq_url.clone(), pool.clone(), qr_secret.clone());
+    let publisher = Publisher::new(rmq_url.clone());
+
+    // Background consumer: generates HMAC-signed E-Tickets on payment.completed, publishes ticket.issued, & voids on refund.approved
+    consumer::spawn_ticket_consumer(rmq_url, pool.clone(), qr_secret.clone(), publisher.clone());
 
     let state = AppState {
         pool,
         qr_secret,
-        publisher: Publisher::new(rmq_url),
+        publisher,
     };
 
     let app = build_router(state, jwt);

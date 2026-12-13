@@ -42,6 +42,7 @@ const PUBLISH_TIMEOUT: Duration = Duration::from_secs(5);
 pub mod routing {
     pub const TICKET_QUOTA_SYNCED: &str = "ticket_quota.synced";
     pub const PAYMENT_COMPLETED: &str = "payment.completed";
+    pub const TICKET_ISSUED: &str = "ticket.issued";
     pub const REFUND_APPROVED: &str = "refund.approved";
     pub const INVITATION_SENT: &str = "invitation.sent";
     pub const AUTH_RESET_PASSWORD: &str = "auth.reset_password";

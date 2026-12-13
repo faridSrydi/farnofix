@@ -1,12 +1,15 @@
+use std::sync::Arc;
+
 use farnovix_common::{
     inbox,
-    messaging::{routing, ConsumerConfig, EventEnvelope, HandlerError, run_consumer},
+    messaging::{routing, ConsumerConfig, EventEnvelope, HandlerError, Publisher, run_consumer},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::models::sign_qr;
+use crate::models::{format_qr_payload, sign_qr};
 
 const CONSUMER_NAME: &str = "ticket-service.issuance";
 
@@ -32,7 +35,18 @@ struct PaymentCompletedPayload {
     buyer_name: String,
     buyer_email: String,
     #[serde(default)]
+    total: i64,
+    #[serde(default)]
     participants: Vec<ParticipantItem>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IssuedTicketItem {
+    ticket_code: String,
+    attendee_name: String,
+    attendee_email: String,
+    qr_payload: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -41,7 +55,12 @@ struct RefundApprovedPayload {
     order_code: String,
 }
 
-pub fn spawn_ticket_consumer(rmq_url: String, pool: PgPool, qr_secret: String) {
+pub fn spawn_ticket_consumer(
+    rmq_url: String,
+    pool: PgPool,
+    qr_secret: String,
+    publisher: Arc<Publisher>,
+) {
     let cfg = ConsumerConfig::new(
         "ticket.payment_events",
         &[routing::PAYMENT_COMPLETED, routing::REFUND_APPROVED],
@@ -50,17 +69,25 @@ pub fn spawn_ticket_consumer(rmq_url: String, pool: PgPool, qr_secret: String) {
         run_consumer(rmq_url, cfg, move |envelope: EventEnvelope| {
             let pool = pool.clone();
             let secret = qr_secret.clone();
-            async move { handle_event(&pool, &secret, envelope).await }
+            let publisher = publisher.clone();
+            async move { handle_event(&pool, &secret, &publisher, envelope).await }
         })
         .await;
     });
 }
 
-async fn handle_event(pool: &PgPool, qr_secret: &str, envelope: EventEnvelope) -> Result<(), HandlerError> {
+async fn handle_event(
+    pool: &PgPool,
+    qr_secret: &str,
+    publisher: &Publisher,
+    envelope: EventEnvelope,
+) -> Result<(), HandlerError> {
     let mut tx = pool.begin().await?;
     if !inbox::mark_processed(&mut *tx, envelope.event_id, CONSUMER_NAME).await? {
         return Ok(());
     }
+
+    let mut issued_envelope: Option<EventEnvelope> = None;
 
     match envelope.event_type.as_str() {
         routing::PAYMENT_COMPLETED => {
@@ -69,6 +96,9 @@ async fn handle_event(pool: &PgPool, qr_secret: &str, envelope: EventEnvelope) -
                 .map_err(|e| HandlerError::fatal(anyhow::anyhow!("invalid payment.completed payload: {e}")))?;
 
             let count = p.qty.max(1);
+            let order_upper = p.order_code.to_ascii_uppercase();
+            let mut issued_items: Vec<IssuedTicketItem> = Vec::with_capacity(count as usize);
+
             for i in 0..count {
                 let seq = i + 1;
                 let (att_name, att_email) = p
@@ -85,8 +115,9 @@ async fn handle_event(pool: &PgPool, qr_secret: &str, envelope: EventEnvelope) -
                         (name, p.buyer_email.clone())
                     });
 
-                let ticket_code = format!("{}-{:02}", p.order_code.to_ascii_uppercase(), seq);
+                let ticket_code = format!("{order_upper}-{seq:02}");
                 let qr_sig = sign_qr(qr_secret, &ticket_code, p.event_id);
+                let qr_payload = format_qr_payload(&ticket_code, p.event_id, &qr_sig);
 
                 sqlx::query(
                     "INSERT INTO tickets
@@ -98,7 +129,7 @@ async fn handle_event(pool: &PgPool, qr_secret: &str, envelope: EventEnvelope) -
                 )
                 .bind(Uuid::new_v4())
                 .bind(&ticket_code)
-                .bind(p.order_code.to_ascii_uppercase())
+                .bind(&order_upper)
                 .bind(p.booking_id)
                 .bind(p.owner_user_id)
                 .bind(p.organizer_id)
@@ -111,7 +142,29 @@ async fn handle_event(pool: &PgPool, qr_secret: &str, envelope: EventEnvelope) -
                 .bind(&qr_sig)
                 .execute(&mut *tx)
                 .await?;
+
+                issued_items.push(IssuedTicketItem {
+                    ticket_code,
+                    attendee_name: att_name,
+                    attendee_email: att_email.to_ascii_lowercase(),
+                    qr_payload,
+                });
             }
+
+            // Prepare ticket.issued event for notification-service (E-Ticket + QR Code email)
+            let issued_payload = json!({
+                "orderCode": order_upper,
+                "bookingId": p.booking_id,
+                "eventId": p.event_id,
+                "ticketName": p.ticket_name,
+                "qty": count,
+                "total": p.total,
+                "buyerName": p.buyer_name,
+                "buyerEmail": p.buyer_email.to_ascii_lowercase(),
+                "tickets": issued_items,
+            });
+            issued_envelope = Some(EventEnvelope::new(routing::TICKET_ISSUED, issued_payload));
+
             tracing::info!(order_code = %p.order_code, qty = count, "e-tickets generated via RabbitMQ");
         }
         routing::REFUND_APPROVED => {
@@ -130,6 +183,14 @@ async fn handle_event(pool: &PgPool, qr_secret: &str, envelope: EventEnvelope) -
             tracing::info!(order_code = %p.order_code, "tickets voided after refund");
         }
         _ => {}
+    }
+
+    // Publish ticket.issued with broker confirm BEFORE committing inbox tx so transient broker errors trigger clean retry
+    if let Some(ref ev) = issued_envelope {
+        publisher
+            .publish(ev)
+            .await
+            .map_err(|e| HandlerError::retry(anyhow::anyhow!("failed publishing ticket.issued: {e}")))?;
     }
 
     tx.commit().await?;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, Clock, Copy, CreditCard, ExternalLink, Landmark, QrCode, Wallet, Ticket, Tag, ShieldCheck, Loader2, Info, Minus, Plus, XCircle } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, Copy, CreditCard, ExternalLink, Landmark, MapPin, QrCode, UserRound, Users, Wallet, Ticket, Tag, ShieldCheck, Loader2, Info, Minus, Plus, XCircle } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { api, ApiError, newIdempotencyKey } from '../../lib/api';
 import { openMidtransSnap } from '../../lib/midtrans';
@@ -11,6 +11,7 @@ import type { Attendee, Transaction, Voucher } from '../../types';
 import { activeTickets } from '../../utils';
 import { Button, EmptyState, Field, Input, Stepper } from '../../components/ui/primitives';
 import { QrCode as QrDummy } from '../../components/ui/QrCode';
+import { AnimatedCheckoutIcon } from '../../components/home/AnimatedSectionIcon';
 
 type FormValues = {
   ticketId: string;
@@ -514,7 +515,23 @@ export default function Checkout() {
 
   return (
     <div className="container-x overflow-x-clip py-6 pb-28 sm:py-10 lg:pb-12">
-      <h1 className="mb-4 text-xl font-semibold text-slate-900 sm:mb-6 sm:text-3xl">{tr('Checkout', 'Checkout')}</h1>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+        <div className="flex items-center gap-3">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-brand-100 bg-brand-50/70 shadow-sm sm:h-12 sm:w-12">
+            <AnimatedCheckoutIcon name="checkout" className="h-7 w-7 sm:h-8 sm:w-8" />
+          </div>
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{tr('Checkout', 'Checkout')}</h1>
+            <p className="text-xs text-slate-500 sm:text-sm">
+              {tr('Complete your booking safely with instant QR E-Ticket delivery.', 'Selesaikan pemesanan dengan aman dan terima E-Ticket QR secara instan.')}
+            </p>
+          </div>
+        </div>
+        <div className="hidden items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 sm:inline-flex">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+          <span>{tr('Encrypted & Quota Protected', 'Terenkripsi & Kuota Terjaga')}</span>
+        </div>
+      </div>
       {!user && (
         <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-900 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:p-4 sm:text-sm">
           <span className="flex items-start gap-2 sm:items-center">
@@ -525,20 +542,28 @@ export default function Checkout() {
         </div>
       )}
 
-      {/* Ringkasan event ringkas di bagian atas khusus mobile */}
-      <div className="card mb-5 flex items-center gap-3.5 p-3.5 lg:hidden">
-        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl" style={{ background: `linear-gradient(135deg, ${event.posterFrom}, ${event.posterTo})` }}>
-          {event.posterImage && <img src={event.posterImage} alt={event.title} className="h-full w-full object-cover" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="line-clamp-1 text-sm font-bold text-slate-900">{event.title}</p>
-          <p className="mt-0.5 truncate text-xs text-slate-500">{formatDate(event.startDate)} • {event.city}</p>
-          <p className="mt-1 text-xs font-semibold text-brand-700">{ticket?.name ?? '-'} × {qty} • {formatPrice(total)}</p>
+      {/* Ringkasan event ringkas di bagian atas khusus mobile (gambar tiket diperbesar) */}
+      <div className="card mb-5 overflow-hidden lg:hidden">
+        <div className="flex items-center gap-3.5 p-3.5">
+          <div className="h-16 w-24 shrink-0 overflow-hidden rounded-xl shadow-sm" style={{ background: `linear-gradient(135deg, ${event.posterFrom}, ${event.posterTo})` }}>
+            {(event.bannerImage || event.posterImage) && (
+              <img src={event.bannerImage || event.posterImage} alt={event.title} className="h-full w-full object-cover" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="line-clamp-1 text-sm font-bold text-slate-900">{event.title}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">{formatDate(event.startDate)} • {event.city}</p>
+            <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700">
+              <span>{ticket?.name ?? '-'} × {qty}</span>
+              <span>•</span>
+              <span>{formatPrice(total)}</span>
+            </p>
+          </div>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3 lg:gap-8">
-        <form id="checkout-form" onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-2" noValidate>
+      <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
+        <form id="checkout-form" onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-7 xl:col-span-8" noValidate>
           <div className="card p-4 sm:p-6">
             {/* Progress ringkas khusus mobile agar tidak melebar keluar layar */}
             <div className="sm:hidden">
@@ -563,7 +588,10 @@ export default function Checkout() {
               <motion.div key={step} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.2 }}>
                 {step === 0 && (
                   <div className="space-y-5">
-                    <h2 className="text-base font-bold sm:text-lg">{tr('1. Select ticket category & quantity', '1. Pilih kategori dan jumlah tiket')}</h2>
+                    <h2 className="flex items-center gap-2.5 text-base font-bold text-slate-900 sm:text-lg">
+                      <AnimatedCheckoutIcon name="ticket" className="h-6 w-6" />
+                      <span>{tr('1. Select ticket category & quantity', '1. Pilih kategori dan jumlah tiket')}</span>
+                    </h2>
                     <div className="space-y-2.5">
                       {event.tickets.map((t) => {
                         const left = Math.max(t.quota - t.sold, 0);
@@ -623,7 +651,10 @@ export default function Checkout() {
 
                 {step === 1 && (
                   <div className="space-y-4 sm:space-y-5">
-                    <h2 className="text-base font-bold sm:text-lg">{tr('2. Buyer details', '2. Data pembeli')}</h2>
+                    <h2 className="flex items-center gap-2.5 text-base font-bold text-slate-900 sm:text-lg">
+                      <AnimatedCheckoutIcon name="buyer" className="h-6 w-6" />
+                      <span>{tr('2. Buyer details', '2. Data pembeli')}</span>
+                    </h2>
                     <Field label={tr('Full name', 'Nama lengkap')} error={errors.buyerName?.message}>
                       <Input hasError={!!errors.buyerName} placeholder={tr('As shown on ID', 'Sesuai identitas')} {...register('buyerName', { required: tr('Name is required', 'Nama wajib diisi'), minLength: { value: 3, message: tr('Minimum 3 characters', 'Minimal 3 karakter') } })} />
                     </Field>
@@ -638,7 +669,10 @@ export default function Checkout() {
 
                 {step === 2 && (
                   <div className="space-y-4 sm:space-y-5">
-                    <h2 className="text-base font-bold sm:text-lg">{tr('3. Attendee details', '3. Data peserta')}</h2>
+                    <h2 className="flex items-center gap-2.5 text-base font-bold text-slate-900 sm:text-lg">
+                      <AnimatedCheckoutIcon name="attendees" className="h-6 w-6" />
+                      <span>{tr('3. Attendee details', '3. Data peserta')}</span>
+                    </h2>
                     <p className="text-xs text-slate-500 sm:text-sm">{tr('Enter each attendee name for accurate ticket issuance. Leave blank to use the buyer name.', 'Isi nama setiap peserta agar tiket tercatat atas nama yang benar. Opsional: jika dikosongkan, nama pembeli digunakan.')}</p>
                     {Array.from({ length: qty }, (_, i) => (
                       <Field key={i} label={tr(`Attendee ${i + 1} name`, `Nama peserta ${i + 1}`)}>
@@ -650,7 +684,10 @@ export default function Checkout() {
 
                 {step === 3 && (
                   <div className="space-y-5 sm:space-y-6">
-                    <h2 className="text-base font-bold sm:text-lg">{tr('4. Payment method', '4. Pembayaran')}</h2>
+                    <h2 className="flex items-center gap-2.5 text-base font-bold text-slate-900 sm:text-lg">
+                      <AnimatedCheckoutIcon name="payment" className="h-6 w-6" />
+                      <span>{tr('4. Payment method', '4. Pembayaran')}</span>
+                    </h2>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {METHODS.map((m) => {
                         const Icon = m.icon;
@@ -683,21 +720,60 @@ export default function Checkout() {
                 )}
 
                 {step === 4 && (
-                  <div className="space-y-4 sm:space-y-5">
-                    <h2 className="text-base font-bold sm:text-lg">{tr('5. Order confirmation', '5. Konfirmasi pesanan')}</h2>
-                    <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                      <div className="min-w-0 rounded-xl bg-slate-50 p-3.5 sm:p-4">
-                        <dt className="text-xs text-slate-500 sm:text-sm">{tr('Buyer', 'Pembeli')}</dt>
-                        <dd className="mt-0.5 truncate font-semibold">{getValues('buyerName')}</dd>
-                        <dd className="break-all text-xs text-slate-500 sm:text-sm">{getValues('buyerEmail')}</dd>
+                  <div className="space-y-5">
+                    <h2 className="flex items-center gap-2.5 text-base font-bold text-slate-900 sm:text-lg">
+                      <AnimatedCheckoutIcon name="confirm" className="h-6 w-6" />
+                      <span>{tr('5. Order confirmation', '5. Konfirmasi pesanan')}</span>
+                    </h2>
+                    <dl className="grid gap-3.5 text-sm sm:grid-cols-2">
+                      <div className="min-w-0 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+                        <dt className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                          <UserRound className="h-3.5 w-3.5 text-brand-600" />
+                          <span>{tr('Buyer', 'Pembeli')}</span>
+                        </dt>
+                        <dd className="mt-1.5 truncate text-[15px] font-bold text-slate-900">{getValues('buyerName')}</dd>
+                        <dd className="mt-0.5 break-all text-xs text-slate-500 sm:text-[13px]">{getValues('buyerEmail')}</dd>
+                        {getValues('buyerPhone') && (
+                          <dd className="mt-0.5 text-xs text-slate-500">{getValues('buyerPhone')}</dd>
+                        )}
                       </div>
-                      <div className="min-w-0 rounded-xl bg-slate-50 p-3.5 sm:p-4">
-                        <dt className="text-xs text-slate-500 sm:text-sm">{tr('Payment method', 'Metode bayar')}</dt>
-                        <dd className="mt-0.5 font-semibold">{METHODS.find((m) => m.id === method)?.name}</dd>
+                      <div className="min-w-0 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+                        <dt className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                          <CreditCard className="h-3.5 w-3.5 text-brand-600" />
+                          <span>{tr('Payment method', 'Metode bayar')}</span>
+                        </dt>
+                        <dd className="mt-1.5 text-[15px] font-bold text-slate-900">{METHODS.find((m) => m.id === method)?.name}</dd>
+                        <dd className="mt-0.5 text-xs text-slate-500">
+                          {tr('Midtrans Snap · Instant E-Ticket QR via Email', 'Midtrans Snap · E-Ticket QR Instan ke Email')}
+                        </dd>
                       </div>
                     </dl>
-                    <label className="flex items-start gap-3 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                      <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-700" {...register('agree', { validate: (v) => v || tr('Please accept the terms & conditions', 'Setujui syarat dan ketentuan') })} />
+
+                    <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">
+                        <span className="flex items-center gap-1.5">
+                          <Users className="h-3.5 w-3.5 text-brand-600" />
+                          {tr('Ticket & Attendees', 'Tiket & Peserta')}
+                        </span>
+                        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-bold text-brand-700">
+                          {qty} × {ticket?.name ?? '-'}
+                        </span>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {Array.from({ length: qty }, (_, i) => {
+                          const pName = getValues(`participantNames.${i}`)?.trim() || (i === 0 ? getValues('buyerName') : tr(`Attendee ${i + 1}`, `Peserta ${i + 1}`));
+                          return (
+                            <span key={i} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand-600 text-[10px] font-bold text-white">{i + 1}</span>
+                              <span className="max-w-[160px] truncate">{pName}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/50 p-3.5 text-xs leading-relaxed text-slate-600 transition hover:border-brand-300 hover:bg-brand-50/30 sm:p-4 sm:text-sm">
+                      <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 rounded accent-brand-700" {...register('agree', { validate: (v) => v || tr('Please accept the terms & conditions', 'Setujui syarat dan ketentuan') })} />
                       <span>{tr('I agree to Farnovix ticket purchase terms & conditions and privacy policy.', 'Saya menyetujui syarat dan ketentuan pembelian tiket serta kebijakan privasi Farnovix.')}</span>
                     </label>
                     {errors.agree && <p className="text-xs font-medium text-rose-600">{errors.agree.message}</p>}
@@ -719,29 +795,79 @@ export default function Checkout() {
           </div>
         </form>
 
-        <aside className="min-w-0 lg:col-span-1">
-          <div className="card space-y-4 p-4 sm:p-6 lg:sticky lg:top-24">
-            <div className="flex gap-3.5 sm:gap-4">
-              <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl" style={{ background: `linear-gradient(135deg, ${event.posterFrom}, ${event.posterTo})` }}>
-                {event.posterImage && <img src={event.posterImage} alt={event.title} className="h-full w-full object-cover" />}
+        <aside className="min-w-0 lg:col-span-5 xl:col-span-4">
+          <div className="card overflow-hidden border border-slate-200/90 shadow-[0_14px_38px_-18px_rgba(15,23,42,0.16)] lg:sticky lg:top-24">
+            {/* Enlarged Ticket Banner Visual */}
+            <div
+              className="relative aspect-[16/10] w-full overflow-hidden"
+              style={{ background: `linear-gradient(135deg, ${event.posterFrom}, ${event.posterTo})` }}
+            >
+              {(event.bannerImage || event.posterImage) && (
+                <img
+                  src={event.bannerImage || event.posterImage}
+                  alt={event.title}
+                  className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
+                />
+              )}
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
+              <div className="absolute left-3.5 top-3.5 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-slate-900 shadow-sm backdrop-blur">
+                <Ticket className="h-3.5 w-3.5 text-brand-600" />
+                <span>{ticket?.name ?? '-'} × {qty}</span>
               </div>
-              <div className="min-w-0">
-                <p className="font-bold leading-snug text-slate-900">{event.title}</p>
-                <p className="mt-1 text-xs text-slate-500">{formatDate(event.startDate)} - {event.city}</p>
+              <div className="absolute inset-x-4 bottom-3.5 text-white">
+                <p className="line-clamp-2 text-base font-extrabold leading-snug drop-shadow-sm sm:text-[17px]">
+                  {event.title}
+                </p>
               </div>
             </div>
-            <div className="space-y-2 border-t border-slate-100 pt-4 text-sm">
-              <Row label={`${ticket?.name ?? '-'} x ${qty}`} value={formatPrice(subtotal)} />
-              {applied && <Row label={`Voucher ${applied.code}`} value={`- ${formatPrice(discount)}`} tone="emerald" />}
-              <Row label={tr('Service fee', 'Biaya layanan')} value={formatPrice(fee)} />
+
+            {/* Event Meta Strip */}
+            <div className="space-y-1.5 bg-slate-50/70 px-5 py-3.5 text-xs text-slate-600">
+              <p className="flex items-center gap-2">
+                <CalendarDays className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+                <span className="truncate font-medium">{formatDate(event.startDate)} • {event.time}</span>
+              </p>
+              <p className="flex items-center gap-2">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-600" />
+                <span className="truncate">{event.venue}, {event.city}</span>
+              </p>
             </div>
-            <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-              <span className="font-semibold text-slate-700">Total</span>
-              <span className="text-lg font-semibold text-slate-900 sm:text-xl">{formatPrice(total)}</span>
+
+            {/* Ticket Stub Perforation Divider */}
+            <div className="relative flex items-center bg-white">
+              <span aria-hidden="true" className="-ml-2.5 h-5 w-5 shrink-0 rounded-full border border-slate-200 bg-[#F8FAFC]" />
+              <div className="mx-1.5 flex-1 border-t-2 border-dashed border-slate-200" />
+              <span aria-hidden="true" className="-mr-2.5 h-5 w-5 shrink-0 rounded-full border border-slate-200 bg-[#F8FAFC]" />
             </div>
-            {processing && (
-              <p className="flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {tr('Connecting to payment gateway...', 'Menghubungi payment gateway...')}</p>
-            )}
+
+            {/* Price Breakdown & Total */}
+            <div className="space-y-4 p-5">
+              <div className="space-y-2.5 text-sm">
+                <Row label={`${ticket?.name ?? '-'} × ${qty}`} value={formatPrice(subtotal)} />
+                {applied && <Row label={`Voucher ${applied.code}`} value={`- ${formatPrice(discount)}`} tone="emerald" />}
+                <Row label={tr('Service fee', 'Biaya layanan')} value={formatPrice(fee)} />
+              </div>
+
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/90 px-4 py-3.5">
+                <div>
+                  <span className="block text-xs font-medium text-slate-500">{tr('Total payment', 'Total bayar')}</span>
+                  <span className="text-sm font-bold text-slate-800">Total</span>
+                </div>
+                <span className="text-xl font-extrabold tracking-tight text-brand-700 sm:text-2xl">{formatPrice(total)}</span>
+              </div>
+
+              <div className="flex items-center gap-2.5 rounded-xl bg-brand-50/60 px-3.5 py-2.5 text-[11.5px] font-medium text-brand-900">
+                <AnimatedCheckoutIcon name="confirm" className="h-5 w-5 shrink-0" />
+                <span>{tr('E-Ticket QR sent instantly to your email & My Ticket.', 'E-Ticket QR otomatis dikirim ke email & My Ticket.')}</span>
+              </div>
+
+              {processing && (
+                <p className="flex items-center gap-2 text-xs font-medium text-brand-700">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {tr('Connecting to payment gateway...', 'Menghubungi payment gateway...')}
+                </p>
+              )}
+            </div>
           </div>
         </aside>
       </div>

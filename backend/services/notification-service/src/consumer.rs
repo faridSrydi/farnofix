@@ -1,9 +1,12 @@
 use std::time::Duration;
 
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use farnovix_common::{
     inbox,
     messaging::{routing, ConsumerConfig, EventEnvelope, HandlerError, run_consumer},
 };
+use qrcode::{Color as QrColor, EcLevel, QrCode};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -14,24 +17,69 @@ const CONSUMER_NAME: &str = "notification-service.dispatch";
 pub struct EmailConfig {
     pub resend_api_key: Option<String>,
     pub from_address: String,
+    pub event_service_url: String,
+    pub public_app_url: String,
     pub client: reqwest::Client,
 }
 
 impl EmailConfig {
-    pub fn from_env(resend_api_key: Option<String>, from_address: String) -> Self {
+    pub fn from_env(
+        resend_api_key: Option<String>,
+        from_address: String,
+        event_service_url: String,
+        public_app_url: String,
+    ) -> Self {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(8))
             .build()
             .expect("reqwest client");
-        Self { resend_api_key, from_address, client }
+        Self {
+            resend_api_key,
+            from_address,
+            event_service_url: event_service_url.trim_end_matches('/').to_string(),
+            public_app_url: public_app_url.trim_end_matches('/').to_string(),
+            client,
+        }
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EmailAttachment {
+    pub filename: String,
+    pub content: String,
+    pub content_id: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct RenderedEmail {
+    pub to: String,
+    pub subject: String,
+    pub html: String,
+    pub attachments: Vec<EmailAttachment>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct EventDisplayMeta {
+    pub title: Option<String>,
+    pub venue: Option<String>,
+    pub city: Option<String>,
+    pub start_date: Option<String>,
+    pub time: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IssuedTicketPayloadItem {
+    ticket_code: String,
+    attendee_name: String,
+    qr_payload: String,
 }
 
 pub fn spawn_notification_consumer(rmq_url: String, pool: PgPool, email_cfg: EmailConfig) {
     let cfg = ConsumerConfig::new(
         "notification.dispatch",
         &[
-            routing::PAYMENT_COMPLETED,
+            routing::TICKET_ISSUED,
             routing::INVITATION_SENT,
             routing::AUTH_RESET_PASSWORD,
             routing::REFUND_APPROVED,
@@ -47,8 +95,294 @@ pub fn spawn_notification_consumer(rmq_url: String, pool: PgPool, email_cfg: Ema
     });
 }
 
+fn html_escape(input: &str) -> String {
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn sanitize_cid(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    format!("qr-{cleaned}")
+}
+
+/// Generate crisp scannable PNG bytes (grayscale 8-bit with 4-module quiet zone) for QR payload.
+pub fn generate_qr_png_bytes(payload: &str) -> Result<Vec<u8>, String> {
+    let code = QrCode::with_error_correction_level(payload.as_bytes(), EcLevel::M)
+        .map_err(|e| format!("qr encode error: {e}"))?;
+    let modules = code.width();
+    let quiet = 4usize;
+    let total_modules = modules + quiet * 2;
+    let scale = (260 / total_modules).max(4);
+    let img_size = total_modules * scale;
+
+    let mut pixels = vec![255u8; img_size * img_size];
+    for my in 0..modules {
+        for mx in 0..modules {
+            if code[(mx, my)] == QrColor::Dark {
+                let start_y = (my + quiet) * scale;
+                let start_x = (mx + quiet) * scale;
+                for dy in 0..scale {
+                    let row = (start_y + dy) * img_size + start_x;
+                    for dx in 0..scale {
+                        pixels[row + dx] = 0u8;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(4096);
+    {
+        let mut encoder = png::Encoder::new(&mut out, img_size as u32, img_size as u32);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| format!("png header error: {e}"))?;
+        writer
+            .write_image_data(&pixels)
+            .map_err(|e| format!("png data error: {e}"))?;
+    }
+    Ok(out)
+}
+
+async fn fetch_event_meta(cfg: &EmailConfig, event_id: &str) -> EventDisplayMeta {
+    if event_id.is_empty() {
+        return EventDisplayMeta::default();
+    }
+    let url = format!("{}/events/{event_id}", cfg.event_service_url);
+    let resp = match cfg
+        .client
+        .get(&url)
+        .timeout(Duration::from_millis(1500))
+        .send()
+        .await
+    {
+        Ok(r) if r.status().is_success() => r,
+        _ => return EventDisplayMeta::default(),
+    };
+
+    let Ok(body) = resp.json::<serde_json::Value>().await else {
+        return EventDisplayMeta::default();
+    };
+    let data = body.get("data").unwrap_or(&body);
+    EventDisplayMeta {
+        title: data.get("title").and_then(|v| v.as_str()).map(ToString::to_string),
+        venue: data.get("venue").and_then(|v| v.as_str()).map(ToString::to_string),
+        city: data.get("city").and_then(|v| v.as_str()).map(ToString::to_string),
+        start_date: data.get("startDate").and_then(|v| v.as_str()).map(ToString::to_string),
+        time: data.get("time").and_then(|v| v.as_str()).map(ToString::to_string),
+    }
+}
+
+pub fn render_ticket_issued_email(
+    payload: &serde_json::Value,
+    event_meta: &EventDisplayMeta,
+    public_app_url: &str,
+) -> RenderedEmail {
+    let email = payload
+        .get("buyerEmail")
+        .and_then(|v| v.as_str())
+        .unwrap_or("unknown@farnovix.id")
+        .to_string();
+    let buyer_name = payload
+        .get("buyerName")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Pelanggan Farnovix");
+    let order = payload
+        .get("orderCode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("-");
+    let qty = payload.get("qty").and_then(|v| v.as_i64()).unwrap_or(1);
+    let ticket_name = payload
+        .get("ticketName")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Tiket Event");
+
+    let event_title = event_meta
+        .title
+        .as_deref()
+        .unwrap_or("Event Farnovix");
+    let location_line = match (&event_meta.venue, &event_meta.city) {
+        (Some(v), Some(c)) if !v.is_empty() && !c.is_empty() => format!("{v}, {c}"),
+        (Some(v), _) if !v.is_empty() => v.clone(),
+        (_, Some(c)) if !c.is_empty() => c.clone(),
+        _ => "Lihat detail lokasi di halaman My Ticket".to_string(),
+    };
+    let schedule_line = match (&event_meta.start_date, &event_meta.time) {
+        (Some(d), Some(t)) if !d.is_empty() && !t.is_empty() => format!("{d} · {t}"),
+        (Some(d), _) if !d.is_empty() => d.clone(),
+        _ => "Sesuai jadwal acara".to_string(),
+    };
+
+    let tickets: Vec<IssuedTicketPayloadItem> = payload
+        .get("tickets")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+
+    let mut attachments: Vec<EmailAttachment> = Vec::new();
+    let mut ticket_cards_html = String::new();
+
+    for (idx, item) in tickets.iter().take(20).enumerate() {
+        let cid = sanitize_cid(&item.ticket_code);
+        let qr_img_html = match generate_qr_png_bytes(&item.qr_payload) {
+            Ok(png_bytes) => {
+                attachments.push(EmailAttachment {
+                    filename: format!("eticket-{}.png", item.ticket_code),
+                    content: B64.encode(&png_bytes),
+                    content_id: cid.clone(),
+                });
+                format!(
+                    r#"<img src="cid:{cid}" width="210" height="210" alt="QR Code {code}" style="display:block;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;padding:8px;" />"#,
+                    cid = html_escape(&cid),
+                    code = html_escape(&item.ticket_code),
+                )
+            }
+            Err(err) => {
+                tracing::warn!(ticket_code = %item.ticket_code, error = %err, "failed generating QR PNG for email");
+                format!(
+                    r#"<div style="padding:16px;border:1px dashed #94a3b8;border-radius:10px;font-family:monospace;font-size:13px;color:#0f172a;">{}</div>"#,
+                    html_escape(&item.ticket_code)
+                )
+            }
+        };
+
+        ticket_cards_html.push_str(&format!(
+            r#"
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;overflow:hidden;">
+              <tr>
+                <td style="padding:14px 18px;background:#f8fafc;border-bottom:1px dashed #cbd5e1;">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                    <tr>
+                      <td style="font-size:11px;font-weight:700;letter-spacing:0.6px;color:#1d4ed8;text-transform:uppercase;">E-TICKET #{num} · {tier}</td>
+                      <td align="right" style="font-family:monospace;font-size:12px;font-weight:700;color:#0f172a;">{code}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td align="center" style="padding:20px 18px 18px;">
+                  {qr_img_html}
+                  <div style="margin-top:14px;font-size:15px;font-weight:700;color:#0f172a;">{attendee}</div>
+                  <div style="margin-top:4px;font-family:monospace;font-size:12px;color:#475569;">Kode Tiket: {code}</div>
+                  <div style="margin-top:8px;font-size:11px;color:#64748b;">Tunjukkan QR Code ini kepada staf check-in di pintu masuk venue (berlaku 1x check-in).</div>
+                </td>
+              </tr>
+            </table>
+            "#,
+            num = idx + 1,
+            tier = html_escape(ticket_name),
+            code = html_escape(&item.ticket_code),
+            attendee = html_escape(&item.attendee_name),
+            qr_img_html = qr_img_html,
+        ));
+    }
+
+    let my_ticket_url = format!("{}/my-ticket", public_app_url.trim_end_matches('/'));
+    let subject = format!("E-Ticket Farnovix Kamu Sudah Siap ({order})");
+
+    let html = format!(
+        r#"<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f5f9;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background:#1d4ed8;background-image:linear-gradient(135deg,#1d4ed8,#1e3a8a);padding:26px 24px;color:#ffffff;">
+              <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#bfdbfe;">FARNOVIX E-TICKET · PEMBAYARAN LUNAS</div>
+              <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;font-weight:800;color:#ffffff;">{event_title}</h1>
+              <div style="margin-top:10px;font-size:13px;color:#e0e7ff;">{schedule_line}</div>
+              <div style="margin-top:4px;font-size:13px;color:#e0e7ff;">{location_line}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 24px;">
+              <p style="margin:0;font-size:14px;line-height:1.6;color:#334155;">
+                Halo <b>{buyer_name}</b>, pembayaran pesanan kamu telah terkonfirmasi lunas. Berikut ringkasan pesanan beserta E-Ticket QR resmi yang siap dipindai di lokasi acara:
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;">
+                <tr>
+                  <td style="font-size:12px;color:#64748b;padding:4px 0;">Kode Pesanan</td>
+                  <td align="right" style="font-family:monospace;font-size:13px;font-weight:700;color:#0f172a;padding:4px 0;">{order}</td>
+                </tr>
+                <tr>
+                  <td style="font-size:12px;color:#64748b;padding:4px 0;">Kategori Tiket</td>
+                  <td align="right" style="font-size:13px;font-weight:600;color:#0f172a;padding:4px 0;">{qty}x {ticket_name}</td>
+                </tr>
+                <tr>
+                  <td style="font-size:12px;color:#64748b;padding:4px 0;">Status</td>
+                  <td align="right" style="font-size:12px;font-weight:700;color:#059669;padding:4px 0;">PAID · TERVERIFIKASI</td>
+                </tr>
+              </table>
+
+              {ticket_cards_html}
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px;">
+                <tr>
+                  <td align="center">
+                    <a href="{my_ticket_url}" target="_blank" rel="noreferrer" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:13px 26px;border-radius:12px;">
+                      Buka E-Ticket di My Ticket
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:20px 0 0;font-size:11.5px;line-height:1.6;color:#64748b;text-align:center;">
+                Setiap QR Code dilindungi tanda tangan kriptografi <b>HMAC-SHA256</b>. Mohon jaga kerahasiaan kode QR kamu dan jangan dibagikan ke pihak lain.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;font-size:11px;color:#94a3b8;">
+              © 2026 Farnovix · Email otomatis, mohon tidak membalas langsung ke alamat ini.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"#,
+        event_title = html_escape(event_title),
+        schedule_line = html_escape(&schedule_line),
+        location_line = html_escape(&location_line),
+        buyer_name = html_escape(buyer_name),
+        order = html_escape(order),
+        qty = qty,
+        ticket_name = html_escape(ticket_name),
+        ticket_cards_html = ticket_cards_html,
+        my_ticket_url = html_escape(&my_ticket_url),
+    );
+
+    RenderedEmail {
+        to: email,
+        subject,
+        html,
+        attachments,
+    }
+}
+
 pub fn render_email_meta(event_type: &str, payload: &serde_json::Value) -> (String, String, String) {
     match event_type {
+        routing::TICKET_ISSUED => {
+            let rendered = render_ticket_issued_email(
+                payload,
+                &EventDisplayMeta::default(),
+                "https://farnovix.web.id",
+            );
+            (rendered.to, rendered.subject, rendered.html)
+        }
         routing::PAYMENT_COMPLETED => {
             let email = payload
                 .get("buyerEmail")
@@ -61,7 +395,7 @@ pub fn render_email_meta(event_type: &str, payload: &serde_json::Value) -> (Stri
             (
                 email,
                 format!("E-Ticket Farnovix Kamu Sudah Siap ({order})"),
-                format!("<p>Pembayaran untuk pesanan <b>{order}</b> ({qty}x {ticket}) telah berhasil. Buka menu <b>My Ticket</b> di Farnovix untuk menampilkan QR Code saat check-in.</p>"),
+                format!("<p>Pembayaran untuk pesanan <b>{}</b> ({qty}x {}) telah berhasil. Buka menu <b>My Ticket</b> di Farnovix untuk menampilkan QR Code saat check-in.</p>", html_escape(order), html_escape(ticket)),
             )
         }
         routing::INVITATION_SENT => {
@@ -75,7 +409,7 @@ pub fn render_email_meta(event_type: &str, payload: &serde_json::Value) -> (Stri
             (
                 email,
                 format!("Undangan Tiket VIP Farnovix ({order})"),
-                format!("<p>Kamu mendapatkan tiket undangan <b>{ticket}</b> dengan kode <b>{order}</b>. Gunakan kode ini di halaman My Ticket.</p>"),
+                format!("<p>Kamu mendapatkan tiket undangan <b>{}</b> dengan kode <b>{}</b>. Gunakan kode ini di halaman My Ticket.</p>", html_escape(ticket), html_escape(order)),
             )
         }
         routing::AUTH_RESET_PASSWORD => {
@@ -88,7 +422,7 @@ pub fn render_email_meta(event_type: &str, payload: &serde_json::Value) -> (Stri
             (
                 email,
                 "Permintaan Reset Password Akun Farnovix".to_string(),
-                format!("<p>Gunakan token berikut dalam 30 menit untuk mengatur ulang password akun Farnovix kamu: <code>{token}</code></p>"),
+                format!("<p>Gunakan token berikut dalam 30 menit untuk mengatur ulang password akun Farnovix kamu: <code>{}</code></p>", html_escape(token)),
             )
         }
         routing::REFUND_APPROVED => {
@@ -96,48 +430,71 @@ pub fn render_email_meta(event_type: &str, payload: &serde_json::Value) -> (Stri
             (
                 "support@farnovix.id".to_string(),
                 format!("Konfirmasi Pengembalian Dana ({order})"),
-                format!("<p>Pengajuan refund untuk pesanan <b>{order}</b> telah disetujui dan tiket terkait dibatalkan.</p>"),
+                format!("<p>Pengajuan refund untuk pesanan <b>{}</b> telah disetujui dan tiket terkait dibatalkan.</p>", html_escape(order)),
             )
         }
         other => (
             "support@farnovix.id".to_string(),
             format!("Notifikasi Farnovix ({other})"),
-            format!("<p>Event {other} telah diproses.</p>"),
+            format!("<p>Event {} telah diproses.</p>", html_escape(other)),
         ),
     }
 }
 
-async fn send_via_resend(cfg: &EmailConfig, to: &str, subject: &str, html: &str) -> Result<(), String> {
+async fn send_via_resend(cfg: &EmailConfig, rendered: &RenderedEmail) -> Result<(), String> {
     let Some(ref api_key) = cfg.resend_api_key else {
         return Ok(());
     };
+
+    let mut body = json!({
+        "from": cfg.from_address,
+        "to": [rendered.to],
+        "subject": rendered.subject,
+        "html": rendered.html
+    });
+    if !rendered.attachments.is_empty() {
+        body["attachments"] = serde_json::to_value(&rendered.attachments)
+            .map_err(|e| format!("serialize attachments error: {e}"))?;
+    }
+
     let resp = cfg
         .client
         .post("https://api.resend.com/emails")
         .header("Authorization", format!("Bearer {api_key}"))
-        .json(&json!({
-            "from": cfg.from_address,
-            "to": [to],
-            "subject": subject,
-            "html": html
-        }))
+        .json(&body)
         .send()
         .await
         .map_err(|e| format!("resend network error: {e}"))?;
 
     if !resp.status().is_success() {
         let code = resp.status();
-        let body = resp.text().await.unwrap_or_default();
-        return Err(format!("resend HTTP {code}: {body}"));
+        let text = resp.text().await.unwrap_or_default();
+        return Err(format!("resend HTTP {code}: {text}"));
     }
     Ok(())
 }
 
 async fn handle_event(pool: &PgPool, email_cfg: &EmailConfig, envelope: EventEnvelope) -> Result<(), HandlerError> {
-    let (recipient_email, subject, html) = render_email_meta(&envelope.event_type, &envelope.payload);
+    let rendered = if envelope.event_type == routing::TICKET_ISSUED {
+        let event_id = envelope
+            .payload
+            .get("eventId")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let meta = fetch_event_meta(email_cfg, event_id).await;
+        render_ticket_issued_email(&envelope.payload, &meta, &email_cfg.public_app_url)
+    } else {
+        let (to, subject, html) = render_email_meta(&envelope.event_type, &envelope.payload);
+        RenderedEmail {
+            to,
+            subject,
+            html,
+            attachments: Vec::new(),
+        }
+    };
 
     // If real email delivery is enabled (RESEND_API_KEY configured), send before committing inbox.
-    if let Err(err) = send_via_resend(email_cfg, &recipient_email, &subject, &html).await {
+    if let Err(err) = send_via_resend(email_cfg, &rendered).await {
         let _ = sqlx::query(
             "INSERT INTO notification_logs
                 (id, event_id, event_type, recipient_email, subject, payload, status, retry_count, last_error)
@@ -146,8 +503,8 @@ async fn handle_event(pool: &PgPool, email_cfg: &EmailConfig, envelope: EventEnv
         .bind(Uuid::new_v4())
         .bind(envelope.event_id)
         .bind(&envelope.event_type)
-        .bind(&recipient_email)
-        .bind(&subject)
+        .bind(&rendered.to)
+        .bind(&rendered.subject)
         .bind(&envelope.payload)
         .bind(&err)
         .execute(pool)
@@ -160,27 +517,29 @@ async fn handle_event(pool: &PgPool, email_cfg: &EmailConfig, envelope: EventEnv
         return Ok(());
     }
 
+    let status = if email_cfg.resend_api_key.is_some() { "sent" } else { "logged" };
     sqlx::query(
         "INSERT INTO notification_logs
-            (id, event_id, event_type, recipient_email, subject, payload, status, retry_count, sent_at)
-         VALUES ($1, $2, $3, $4, $5, $6, 'sent', 0, now())",
+            (id, event_id, event_type, recipient_email, subject, payload, status, retry_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 0)",
     )
     .bind(Uuid::new_v4())
     .bind(envelope.event_id)
     .bind(&envelope.event_type)
-    .bind(&recipient_email)
-    .bind(&subject)
+    .bind(&rendered.to)
+    .bind(&rendered.subject)
     .bind(&envelope.payload)
+    .bind(status)
     .execute(&mut *tx)
     .await?;
 
     tx.commit().await?;
     tracing::info!(
-        event_id = %envelope.event_id,
         event_type = %envelope.event_type,
-        recipient = %recipient_email,
-        live_email = email_cfg.resend_api_key.is_some(),
-        "notification dispatched"
+        recipient = %rendered.to,
+        qr_attachments = rendered.attachments.len(),
+        status,
+        "notification processed via RabbitMQ"
     );
     Ok(())
 }
