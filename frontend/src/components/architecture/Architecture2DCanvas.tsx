@@ -187,6 +187,18 @@ export default function Architecture2DCanvas({
   const dragNodeRef = useRef<{ id: string; mx: number; my: number; ox: number; oy: number; moved: boolean } | null>(
     null,
   );
+  // Multi-touch pinch-to-zoom (cubit 2 jari) state
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    startDist: number;
+    startScale: number;
+    startX: number;
+    startY: number;
+    startMidX: number;
+    startMidY: number;
+  } | null>(null);
+  const transformRef = useRef(transform);
+  transformRef.current = transform;
 
   // Active flying packets & landing flash timestamps
   const packetsRef = useRef<AnimatedPacket2D[]>([]);
@@ -311,28 +323,62 @@ export default function Architecture2DCanvas({
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  // Mouse pan & wheel zoom
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
+  // Native non-passive wheel listener so BOTH mouse wheel & laptop touchpad pinch-to-zoom work cleanly
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      // Trackpad pinch sets ctrlKey=true with smaller deltaY; mouse wheel has larger steps
+      const intensity = e.ctrlKey ? 0.012 : 0.0016;
+      const factor = Math.exp(-e.deltaY * intensity);
+
+      setTransform((prev) => {
+        const nextScale = Math.min(2.0, Math.max(0.24, prev.scale * factor));
+        const ratio = nextScale / prev.scale;
+        return {
+          scale: nextScale,
+          x: cx - (cx - prev.x) * ratio,
+          y: cy - (cy - prev.y) * ratio,
+        };
+      });
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, []);
+
+  const startPinchIfReady = () => {
+    if (activePointersRef.current.size !== 2) return;
+    const pts = Array.from(activePointersRef.current.values());
     const el = viewportRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const cx = e.clientX - rect.left;
-    const cy = e.clientY - rect.top;
-    const factor = e.deltaY < 0 ? 1.1 : 0.91;
-
-    setTransform((prev) => {
-      const nextScale = Math.min(1.75, Math.max(0.32, prev.scale * factor));
-      const ratio = nextScale / prev.scale;
-      return {
-        scale: nextScale,
-        x: cx - (cx - prev.x) * ratio,
-        y: cy - (cy - prev.y) * ratio,
-      };
-    });
+    const dist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+    const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+    const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+    // Cancel single-finger drag when second finger touches down
+    setDragging(false);
+    dragNodeRef.current = null;
+    setDraggingNodeId(null);
+    pinchRef.current = {
+      startDist: dist,
+      startScale: transformRef.current.scale,
+      startX: transformRef.current.x,
+      startY: transformRef.current.y,
+      startMidX: midX,
+      startMidY: midY,
+    };
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointersRef.current.size === 2) {
+      startPinchIfReady();
+      return;
+    }
     if ((e.target as HTMLElement).closest('[data-arch-node]')) return;
     setDragging(true);
     dragOriginRef.current = {
@@ -345,6 +391,12 @@ export default function Architecture2DCanvas({
   };
 
   const handleNodePointerDown = (e: React.PointerEvent<HTMLButtonElement>, nodeId: string) => {
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointersRef.current.size === 2) {
+      e.stopPropagation();
+      startPinchIfReady();
+      return;
+    }
     e.stopPropagation();
     const cur = positionsRef.current[nodeId];
     if (!cur) return;
@@ -361,6 +413,29 @@ export default function Architecture2DCanvas({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // 2-finger pinch-to-zoom + pan around midpoint
+    if (pinchRef.current && activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const el = viewportRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const dist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+
+      const p = pinchRef.current;
+      const nextScale = Math.min(2.0, Math.max(0.24, p.startScale * (dist / p.startDist)));
+      const ratio = nextScale / p.startScale;
+      const nextX = midX - (p.startMidX - p.startX) * ratio;
+      const nextY = midY - (p.startMidY - p.startY) * ratio;
+      setTransform({ scale: nextScale, x: nextX, y: nextY });
+      return;
+    }
+
     if (dragNodeRef.current) {
       const dn = dragNodeRef.current;
       const rawDx = e.clientX - dn.mx;
@@ -390,7 +465,11 @@ export default function Architecture2DCanvas({
     }));
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
     if (dragNodeRef.current) {
       const dn = dragNodeRef.current;
       dragNodeRef.current = null;
@@ -426,10 +505,10 @@ export default function Architecture2DCanvas({
   return (
     <div
       ref={viewportRef}
-      onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerUp}
       className={`relative h-full w-full touch-none overflow-hidden bg-[#050A17] select-none ${
         dragging ? 'cursor-grabbing' : 'cursor-grab'
@@ -738,8 +817,8 @@ export default function Architecture2DCanvas({
         })}
       </div>
 
-      {/* Bottom-Left 2D Canvas Zoom / Fit Controls */}
-      <div className="fixed bottom-20 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-xl backdrop-blur-xl md:bottom-4 md:left-4 md:gap-1">
+      {/* Bottom-Left 2D Canvas Zoom / Fit / Reset Controls (elevated above bottom dock so never overlapped) */}
+      <div className="fixed bottom-[76px] left-3 z-30 flex items-center gap-0.5 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-xl backdrop-blur-xl sm:bottom-[82px] sm:left-4 sm:gap-1">
         <button
           type="button"
           onClick={() => adjustZoom(-0.12)}

@@ -1093,5 +1093,5 @@ export default function Architecture3DScene({
     };
   }, []);
 
-  return <div ref={mountRef} className="h-full w-full select-none outline-none" />;
+  return <div ref={mountRef} className="h-full w-full touch-none select-none outline-none" />;
 }

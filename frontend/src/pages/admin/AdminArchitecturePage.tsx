@@ -6,6 +6,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   Box,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Cpu,
   Database,
   ExternalLink,
@@ -115,6 +119,9 @@ export default function AdminArchitecturePage() {
   const [liveCount, setLiveCount] = useState(0);
   const [polling, setPolling] = useState(true);
   const [hudVisible, setHudVisible] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [bottomOpen, setBottomOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'services' | 'inspector' | 'traffic'>('services');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'telemetry' | 'services' | 'inspector' | 'traffic'>('services');
@@ -503,6 +510,8 @@ export default function AdminArchitecturePage() {
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         setMobileTab('inspector');
         setMobileSheetOpen(true);
+      } else {
+        setRightOpen(true);
       }
     }
   }, []);
@@ -605,7 +614,7 @@ export default function AdminArchitecturePage() {
                 <Logo light />
               </div>
             </div>
-            <span className="mt-0.5 hidden items-center gap-1 rounded-full border border-sky-400/20 bg-slate-950/75 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-sky-300 backdrop-blur-md md:inline-flex">
+            <span className="mt-2 hidden items-center gap-1 rounded-full border border-sky-400/20 bg-slate-950/75 px-2.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-sky-300 backdrop-blur-md md:inline-flex">
               <Radio
                 className={`h-2 w-2 ${
                   liveMode && sseConnected ? 'animate-pulse text-emerald-400' : 'text-slate-500'
@@ -617,7 +626,7 @@ export default function AdminArchitecturePage() {
 
           {/* Right: LIVE Mode Toggle, Cluster Badge, Camera Presets, Auto-Orbit, HUD Toggle */}
           <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-            {/* LIVE Real-Time Browser-Tab Watcher Toggle */}
+            {/* LIVE Real-Time Browser-Tab Watcher Toggle (matched compact height with 7/7 badge) */}
             <button
               type="button"
               onClick={() => setLiveMode((v) => !v)}
@@ -625,7 +634,7 @@ export default function AdminArchitecturePage() {
                 'Live Mode: Streams real requests from other browser tabs instantly in real-time',
                 'Mode Live: Menampilkan aliran data nyata dari tab browser lain secara real-time',
               )}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold shadow-lg backdrop-blur-xl transition sm:px-3 sm:text-xs ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold shadow-lg backdrop-blur-xl transition ${
                 liveMode
                   ? 'border-emerald-400/50 bg-emerald-950/80 text-emerald-200'
                   : 'border-white/15 bg-slate-950/75 text-slate-400 hover:text-white'
@@ -643,14 +652,14 @@ export default function AdminArchitecturePage() {
               </span>
               <span>LIVE</span>
               {liveMode && liveCount > 0 && (
-                <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200">
+                <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 font-mono text-[10px] leading-none text-emerald-200">
                   {liveCount}
                 </span>
               )}
             </button>
 
             <div
-              className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold backdrop-blur-xl xl:inline-flex ${
+              className={`hidden h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold backdrop-blur-xl xl:inline-flex ${
                 onlineServicesCount === totalServicesCount
                   ? 'border-emerald-500/35 bg-emerald-950/70 text-emerald-300'
                   : 'border-amber-500/40 bg-amber-950/75 text-amber-300'
@@ -808,9 +817,10 @@ export default function AdminArchitecturePage() {
       </div>
 
       {/* LEFT FLOATING HUD (Desktop >= lg): REAL-TIME HOST CPU, RAM, DISK, UPTIME & INFRASTRUCTURE */}
-      <AnimatePresence>
-        {hudVisible && (
+      <AnimatePresence mode="wait">
+        {hudVisible && leftOpen && (
           <motion.aside
+            key="left-telemetry-open"
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
@@ -818,21 +828,32 @@ export default function AdminArchitecturePage() {
             className="fixed left-4 top-20 z-20 hidden w-[276px] space-y-2.5 lg:block"
           >
             <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-3.5 shadow-2xl backdrop-blur-xl">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-500/15 text-sky-400 ring-1 ring-sky-400/25">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-400 ring-1 ring-sky-400/25">
                     <Activity className="h-4 w-4" />
                   </span>
-                  <div>
-                    <p className="text-xs font-bold text-white">System Telemetry</p>
-                    <p className="text-[10px] text-slate-400">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-white">System Telemetry</p>
+                    <p className="truncate text-[10px] text-slate-400">
                       {telemetry ? `${telemetry.system.hostname} · ${telemetry.system.os}` : 'Connecting...'}
                     </p>
                   </div>
                 </div>
-                <span className="rounded-md bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                  {telemetry ? `${telemetry.system.cpuCores}c` : '—'}
-                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="rounded-md bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                    {telemetry ? `${telemetry.system.cpuCores}c` : '—'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLeftOpen(false)}
+                    title={tr('Collapse System Telemetry', 'Tutup System Telemetry')}
+                    aria-label="Collapse System Telemetry"
+                    className="grid h-6 w-6 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
 
               {/* CPU Metric */}
@@ -969,49 +990,84 @@ export default function AdminArchitecturePage() {
             </div>
           </motion.aside>
         )}
+
+        {hudVisible && !leftOpen && (
+          <motion.button
+            key="left-telemetry-closed"
+            type="button"
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -12 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setLeftOpen(true)}
+            title={tr('Open System Telemetry', 'Buka System Telemetry')}
+            className="fixed left-4 top-20 z-20 hidden items-center gap-2 rounded-full border border-white/15 bg-slate-950/85 px-3.5 py-2 text-xs font-semibold text-slate-100 shadow-xl backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-900 lg:inline-flex"
+          >
+            <Activity className="h-3.5 w-3.5 text-sky-400" />
+            <span>Telemetry</span>
+            {telemetry && (
+              <span className="rounded-full bg-sky-500/20 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
+                {telemetry.system.cpuUsagePercent.toFixed(0)}%
+              </span>
+            )}
+            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+          </motion.button>
+        )}
       </AnimatePresence>
 
       {/* RIGHT FLOATING HUD (Desktop >= lg): SERVICE POWER CONTROL + NODE INSPECTOR + LIVE TRAFFIC */}
-      <AnimatePresence>
-        {hudVisible && (
+      <AnimatePresence mode="wait">
+        {hudVisible && rightOpen && (
           <motion.aside
+            key="right-panel-open"
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 20 }}
             transition={{ duration: 0.22 }}
             className="fixed right-4 top-20 z-20 hidden max-h-[calc(100vh-12.5rem)] w-[320px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950/80 shadow-2xl backdrop-blur-xl lg:flex xl:w-[330px]"
           >
-            {/* Tabs */}
-            <div className="grid grid-cols-3 border-b border-white/10 p-1.5 text-[11px] font-semibold">
-              {(
-                [
-                  { id: 'services', label: 'Services', icon: Server },
-                  { id: 'inspector', label: 'Inspector', icon: Box },
-                  { id: 'traffic', label: 'Live Feed', icon: Terminal },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = rightTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setRightTab(tab.id)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl py-2 transition ${
-                      active
-                        ? 'bg-brand-600 text-white shadow'
-                        : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {tab.label}
-                  </button>
-                );
-              })}
+            {/* Tabs + Close button */}
+            <div className="flex items-center gap-1 border-b border-white/10 p-1.5 text-[11px] font-semibold">
+              <div className="grid flex-1 grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'services', label: 'Services', icon: Server },
+                    { id: 'inspector', label: 'Inspector', icon: Box },
+                    { id: 'traffic', label: 'Live Feed', icon: Terminal },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = rightTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setRightTab(tab.id)}
+                      className={`flex items-center justify-center gap-1 rounded-xl py-2 transition ${
+                        active
+                          ? 'bg-brand-600 text-white shadow'
+                          : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setRightOpen(false)}
+                title={tr('Collapse Control Panel', 'Tutup Panel Kontrol')}
+                aria-label="Collapse Control Panel"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
 
             {/* Tab Body */}
-            <div className="flex-1 overflow-y-auto p-3">
+            <div className="no-scrollbar flex-1 overflow-y-auto p-3">
               {rightTab === 'services' && (
                 <div className="space-y-2">
                   <p className="px-1 text-[11px] text-slate-400">
@@ -1341,6 +1397,27 @@ export default function AdminArchitecturePage() {
               )}
             </div>
           </motion.aside>
+        )}
+
+        {hudVisible && !rightOpen && (
+          <motion.button
+            key="right-panel-closed"
+            type="button"
+            initial={{ opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 12 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setRightOpen(true)}
+            title={tr('Open Services & Inspector Panel', 'Buka Panel Services & Inspector')}
+            className="fixed right-4 top-20 z-20 hidden items-center gap-2 rounded-full border border-white/15 bg-slate-950/85 px-3.5 py-2 text-xs font-semibold text-slate-100 shadow-xl backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-900 lg:inline-flex"
+          >
+            <ChevronLeft className="h-3.5 w-3.5 text-slate-400" />
+            <Server className="h-3.5 w-3.5 text-sky-400" />
+            <span>Services</span>
+            <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+              {onlineServicesCount}/{totalServicesCount}
+            </span>
+          </motion.button>
         )}
       </AnimatePresence>
 
@@ -1760,50 +1837,78 @@ export default function AdminArchitecturePage() {
               )}
             </AnimatePresence>
 
-            {/* Interactive Presentation Scenario Dock + Flow Speed Controls */}
-            <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-1.5 shadow-2xl backdrop-blur-xl no-scrollbar sm:p-2">
-              {/* Animation Speed Selector (0.25x Slowest -> 2x Fast) */}
-              <div
-                className="flex shrink-0 items-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.04] p-0.5"
-                title={tr('Packet flow animation speed', 'Kecepatan animasi aliran paket')}
-              >
-                <span className="hidden items-center px-1.5 text-sky-400 sm:inline-flex">
-                  <Gauge className="h-3.5 w-3.5" />
+            {/* Interactive Presentation Scenario Dock + Flow Speed Controls (Collapsible) */}
+            {bottomOpen ? (
+              <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-1.5 shadow-2xl backdrop-blur-xl no-scrollbar sm:p-2">
+                {/* Animation Speed Selector (0.25x Slowest -> 2x Fast) */}
+                <div
+                  className="flex shrink-0 items-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.04] p-0.5"
+                  title={tr('Packet flow animation speed', 'Kecepatan animasi aliran paket')}
+                >
+                  <span className="hidden items-center px-1.5 text-sky-400 sm:inline-flex">
+                    <Gauge className="h-3.5 w-3.5" />
+                  </span>
+                  {([0.25, 0.5, 1, 2] as const).map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => setFlowSpeed(spd)}
+                      className={`rounded-lg px-2 py-1 font-mono text-[10px] font-bold transition sm:text-[11px] ${
+                        flowSpeed === spd
+                          ? 'bg-sky-500 text-slate-950 shadow'
+                          : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {spd}x
+                    </button>
+                  ))}
+                </div>
+
+                <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
+
+                <span className="hidden items-center gap-1.5 px-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 md:inline-flex">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {tr('Simulate Flow', 'Simulasi Alur')}
                 </span>
-                {([0.25, 0.5, 1, 2] as const).map((spd) => (
+                {ARCH_WORKFLOWS.map((wf) => (
                   <button
-                    key={spd}
+                    key={wf.id}
                     type="button"
-                    onClick={() => setFlowSpeed(spd)}
-                    className={`rounded-lg px-2 py-1 font-mono text-[10px] font-bold transition sm:text-[11px] ${
-                      flowSpeed === spd
-                        ? 'bg-sky-500 text-slate-950 shadow'
-                        : 'text-slate-400 hover:bg-white/10 hover:text-white'
-                    }`}
+                    onClick={() => runWorkflowScenario(wf)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-sky-400/50 hover:bg-white/10 active:scale-[0.98] sm:gap-2 sm:px-3 sm:py-2 sm:text-xs"
                   >
-                    {spd}x
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: wf.color }} />
+                    <span>{isEn ? wf.title : wf.titleId}</span>
                   </button>
                 ))}
-              </div>
 
-              <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
+                <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
 
-              <span className="hidden items-center gap-1.5 px-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 md:inline-flex">
-                <Sparkles className="h-3.5 w-3.5" />
-                {tr('Simulate Flow', 'Simulasi Alur')}
-              </span>
-              {ARCH_WORKFLOWS.map((wf) => (
                 <button
-                  key={wf.id}
                   type="button"
-                  onClick={() => runWorkflowScenario(wf)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-sky-400/50 hover:bg-white/10 active:scale-[0.98] sm:gap-2 sm:px-3 sm:py-2 sm:text-xs"
+                  onClick={() => setBottomOpen(false)}
+                  title={tr('Collapse Simulate Flow bar', 'Tutup bar Simulasi Alur')}
+                  aria-label="Collapse Simulate Flow bar"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
                 >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: wf.color }} />
-                  <span>{isEn ? wf.title : wf.titleId}</span>
+                  <ChevronDown className="h-4 w-4" />
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setBottomOpen(true)}
+                title={tr('Open Simulate Flow & Speed controls', 'Buka Simulasi Alur & Kecepatan')}
+                className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/85 px-4 py-2 text-xs font-semibold text-slate-100 shadow-xl backdrop-blur-xl transition hover:border-sky-400/50 hover:bg-slate-900"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-sky-400" />
+                <span>{tr('Simulate Flow', 'Simulasi Alur')}</span>
+                <span className="rounded-full bg-sky-500/20 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
+                  {flowSpeed}x
+                </span>
+                <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
