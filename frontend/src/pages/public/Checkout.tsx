@@ -637,13 +637,13 @@ export default function Checkout() {
                     </div>
                     {errors.ticketId && <p className="text-xs font-medium text-rose-600">{errors.ticketId.message}</p>}
                     <Field label={tr('Ticket quantity', 'Jumlah tiket')} error={errors.qty?.message} hint={tr(`Maximum ${maxQty} tickets for this tier`, `Maksimal ${maxQty} tiket untuk kategori ini`)}>
-                      <div className="flex items-center gap-3">
+                      <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-1">
                         <button
                           type="button"
                           onClick={() => setValue('qty', Math.max(1, qty - 1), { shouldValidate: true })}
                           disabled={qty <= 1}
                           aria-label={tr('Decrease quantity', 'Kurangi jumlah tiket')}
-                          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 active:scale-95 disabled:opacity-40"
                         >
                           <Minus className="h-4 w-4" />
                         </button>
@@ -652,7 +652,7 @@ export default function Checkout() {
                           min={1}
                           max={maxQty}
                           hasError={!!errors.qty}
-                          className="text-center font-semibold"
+                          className="!h-9 !w-14 !border-transparent !bg-transparent !px-1 text-center text-sm font-bold text-slate-900 shadow-none focus:!ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           {...register('qty', {
                             valueAsNumber: true,
                             required: tr('Quantity is required', 'Jumlah wajib diisi'),
@@ -665,7 +665,7 @@ export default function Checkout() {
                           onClick={() => setValue('qty', Math.min(maxQty, qty + 1), { shouldValidate: true })}
                           disabled={qty >= maxQty}
                           aria-label={tr('Increase quantity', 'Tambah jumlah tiket')}
-                          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:bg-slate-50 active:scale-95 disabled:opacity-40"
                         >
                           <Plus className="h-4 w-4" />
                         </button>
