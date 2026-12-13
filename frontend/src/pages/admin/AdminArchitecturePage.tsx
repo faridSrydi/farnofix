@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Gauge,
   HardDrive,
   Layers,
   Loader2,
@@ -107,6 +108,7 @@ export default function AdminArchitecturePage() {
   const [cpuHistory, setCpuHistory] = useState<number[]>([]);
   const [memHistory, setMemHistory] = useState<number[]>([]);
   const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [flowSpeed, setFlowSpeed] = useState<0.25 | 0.5 | 1 | 2>(0.5);
   const [liveMode, setLiveMode] = useState(true);
   const [liveActionsOnly, setLiveActionsOnly] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
@@ -137,6 +139,8 @@ export default function AdminArchitecturePage() {
   liveModeRef.current = liveMode;
   const liveActionsOnlyRef = useRef(liveActionsOnly);
   liveActionsOnlyRef.current = liveActionsOnly;
+  const flowSpeedRef = useRef(flowSpeed);
+  flowSpeedRef.current = flowSpeed;
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -230,7 +234,8 @@ export default function AdminArchitecturePage() {
       });
       setActiveNodeIds((prev) => Array.from(new Set([...prev, trace.nodes[0]])));
 
-      const hopMs = 480;
+      const hopMs = Math.round(780 / flowSpeedRef.current);
+      const flightMs = Math.round(hopMs * 0.86);
       steps.forEach((step, idx) => {
         const isLastErr = isErr && idx === steps.length - 1;
         const t = window.setTimeout(() => {
@@ -253,7 +258,7 @@ export default function AdminArchitecturePage() {
               to: step.to,
               color: step.color,
               isError: isLastErr,
-              durationMs: hopMs - 50,
+              durationMs: flightMs,
             },
           ]);
           if (isLastErr) {
@@ -266,7 +271,7 @@ export default function AdminArchitecturePage() {
       const endTimer = window.setTimeout(() => {
         setActiveNodeIds([]);
         setErrorNodeId(null);
-      }, steps.length * hopMs + 2400);
+      }, steps.length * hopMs + Math.round(1800 / flowSpeedRef.current));
       timersRef.current.push(endTimer);
     },
     [clearTimers],
@@ -311,7 +316,8 @@ export default function AdminArchitecturePage() {
       });
       setActiveNodeIds([stepsToExecute[0].from]);
 
-      const hopMs = 820;
+      const hopMs = Math.round(920 / flowSpeedRef.current);
+      const flightMs = Math.round(hopMs * 0.86);
       stepsToExecute.forEach((step, idx) => {
         const isFailHop = failIdx >= 0 && idx === failIdx;
         const t = window.setTimeout(() => {
@@ -339,7 +345,7 @@ export default function AdminArchitecturePage() {
               to: step.to,
               color: isFailHop ? '#EF4444' : step.color,
               isError: isFailHop,
-              durationMs: hopMs - 100,
+              durationMs: flightMs,
             },
           ]);
           if (isFailHop) {
@@ -361,7 +367,7 @@ export default function AdminArchitecturePage() {
         if (failIdx < 0) {
           setErrorNodeId(null);
         }
-      }, stepsToExecute.length * hopMs + 2600);
+      }, stepsToExecute.length * hopMs + Math.round(2000 / flowSpeedRef.current));
       timersRef.current.push(doneTimer);
     },
     [clearTimers, isEn, notify, tr],
@@ -534,6 +540,7 @@ export default function AdminArchitecturePage() {
           cameraPreset={cameraPreset}
           presetVersion={presetVersion}
           autoOrbit={autoOrbit}
+          liveMode={liveMode}
         />
       ) : (
         <Architecture2DCanvas
@@ -544,6 +551,7 @@ export default function AdminArchitecturePage() {
           errorNodeId={errorNodeId}
           packetQueue={packetQueue}
           onPacketsConsumed={handlePacketsConsumed}
+          liveMode={liveMode}
         />
       )}
 
@@ -554,7 +562,7 @@ export default function AdminArchitecturePage() {
           <div className="pointer-events-auto flex items-center gap-2">
             <Link
               to="/admin/dashboard"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/78 px-3 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur-xl transition hover:border-brand-400/60 hover:bg-slate-900/90 sm:h-10 sm:gap-2 sm:px-4 sm:text-sm"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/80 px-3 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur-xl transition hover:border-brand-400/60 hover:bg-slate-900/90 sm:h-10 sm:gap-2 sm:px-4 sm:text-sm"
             >
               <ArrowLeft className="h-4 w-4 text-sky-400" />
               <span className="hidden md:inline">{tr('Back to Dashboard', 'Kembali ke Dashboard')}</span>
@@ -585,19 +593,21 @@ export default function AdminArchitecturePage() {
                 }`}
               >
                 <Network className="h-3.5 w-3.5" />
-                2D n8n
+                2D
               </button>
             </div>
           </div>
 
-          {/* Center: Farnovix Logo + Live Architecture Subtitle */}
+          {/* Center: Compact Farnovix Logo + Live Architecture Subtitle */}
           <div className="pointer-events-auto absolute left-1/2 top-0 flex -translate-x-1/2 flex-col items-center">
-            <div className="rounded-2xl border border-white/10 bg-slate-950/75 px-3 py-1 shadow-lg backdrop-blur-xl sm:px-4 sm:py-1.5">
-              <Logo light />
+            <div className="rounded-xl border border-white/10 bg-slate-950/75 px-2.5 py-0.5 shadow-lg backdrop-blur-xl sm:px-3">
+              <div className="origin-center scale-[0.82] sm:scale-[0.86]">
+                <Logo light />
+              </div>
             </div>
-            <span className="mt-1 hidden items-center gap-1.5 rounded-full border border-sky-400/20 bg-slate-950/70 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-sky-300 backdrop-blur-md md:inline-flex">
+            <span className="mt-0.5 hidden items-center gap-1 rounded-full border border-sky-400/20 bg-slate-950/75 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-sky-300 backdrop-blur-md md:inline-flex">
               <Radio
-                className={`h-2.5 w-2.5 ${
+                className={`h-2 w-2 ${
                   liveMode && sseConnected ? 'animate-pulse text-emerald-400' : 'text-slate-500'
                 }`}
               />
@@ -727,7 +737,7 @@ export default function AdminArchitecturePage() {
 
         {/* Mobile / Tablet Compact Row 2: 3D/2D Toggle + Orbit + Panel Drawer Button */}
         <div className="pointer-events-auto mt-3 flex items-center justify-center gap-1.5 lg:hidden">
-          <div className="inline-flex items-center rounded-full border border-white/15 bg-slate-950/82 p-0.5 shadow-lg backdrop-blur-xl md:hidden">
+          <div className="inline-flex items-center rounded-full border border-white/15 bg-slate-950/85 p-0.5 shadow-lg backdrop-blur-xl md:hidden">
             <button
               type="button"
               onClick={() => setViewMode('3d')}
@@ -746,7 +756,7 @@ export default function AdminArchitecturePage() {
               }`}
             >
               <Network className="h-3 w-3" />
-              2D n8n
+              2D
             </button>
           </div>
 
@@ -771,7 +781,7 @@ export default function AdminArchitecturePage() {
               setMobileTab('telemetry');
               setMobileSheetOpen(true);
             }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/82 px-3 text-[11px] font-semibold text-sky-200 shadow-lg backdrop-blur-xl"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/85 px-3 text-[11px] font-semibold text-sky-200 shadow-lg backdrop-blur-xl"
           >
             <Cpu className="h-3 w-3 text-sky-400" />
             <span>{telemetry ? `${telemetry.system.cpuUsagePercent.toFixed(0)}%` : 'CPU'}</span>
@@ -807,7 +817,7 @@ export default function AdminArchitecturePage() {
             transition={{ duration: 0.22 }}
             className="fixed left-4 top-20 z-20 hidden w-[276px] space-y-2.5 lg:block"
           >
-            <div className="rounded-2xl border border-white/10 bg-slate-950/78 p-3.5 shadow-2xl backdrop-blur-xl">
+            <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-3.5 shadow-2xl backdrop-blur-xl">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-500/15 text-sky-400 ring-1 ring-sky-400/25">
@@ -918,7 +928,7 @@ export default function AdminArchitecturePage() {
             </div>
 
             {/* Infrastructure Health Card */}
-            <div className="rounded-2xl border border-white/10 bg-slate-950/78 p-3.5 shadow-2xl backdrop-blur-xl">
+            <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-3.5 shadow-2xl backdrop-blur-xl">
               <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <Database className="h-3.5 w-3.5 text-brand-400" />
                 Data & Broker Layer
@@ -1344,7 +1354,7 @@ export default function AdminArchitecturePage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setMobileSheetOpen(false)}
-              className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden"
+              className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden"
             />
             <motion.div
               key="arch-mobile-sheet"
@@ -1750,9 +1760,35 @@ export default function AdminArchitecturePage() {
               )}
             </AnimatePresence>
 
-            {/* Interactive Presentation Scenario Dock */}
-            <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/12 bg-slate-950/85 p-1.5 shadow-2xl backdrop-blur-xl no-scrollbar sm:p-2">
-              <span className="hidden items-center gap-1.5 px-2.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 md:inline-flex">
+            {/* Interactive Presentation Scenario Dock + Flow Speed Controls */}
+            <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/85 p-1.5 shadow-2xl backdrop-blur-xl no-scrollbar sm:p-2">
+              {/* Animation Speed Selector (0.25x Slowest -> 2x Fast) */}
+              <div
+                className="flex shrink-0 items-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.04] p-0.5"
+                title={tr('Packet flow animation speed', 'Kecepatan animasi aliran paket')}
+              >
+                <span className="hidden items-center px-1.5 text-sky-400 sm:inline-flex">
+                  <Gauge className="h-3.5 w-3.5" />
+                </span>
+                {([0.25, 0.5, 1, 2] as const).map((spd) => (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => setFlowSpeed(spd)}
+                    className={`rounded-lg px-2 py-1 font-mono text-[10px] font-bold transition sm:text-[11px] ${
+                      flowSpeed === spd
+                        ? 'bg-sky-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {spd}x
+                  </button>
+                ))}
+              </div>
+
+              <span className="mx-0.5 h-5 w-px shrink-0 bg-white/10" />
+
+              <span className="hidden items-center gap-1.5 px-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-300 md:inline-flex">
                 <Sparkles className="h-3.5 w-3.5" />
                 {tr('Simulate Flow', 'Simulasi Alur')}
               </span>
@@ -1761,7 +1797,7 @@ export default function AdminArchitecturePage() {
                   key={wf.id}
                   type="button"
                   onClick={() => runWorkflowScenario(wf)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-sky-400/50 hover:bg-white/12 active:scale-[0.98] sm:gap-2 sm:px-3 sm:py-2 sm:text-xs"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-sky-400/50 hover:bg-white/10 active:scale-[0.98] sm:gap-2 sm:px-3 sm:py-2 sm:text-xs"
                 >
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: wf.color }} />
                   <span>{isEn ? wf.title : wf.titleId}</span>

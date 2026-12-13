@@ -8,6 +8,7 @@ import {
   Mail,
   Maximize2,
   Radio,
+  RotateCcw,
   Server,
   Shield,
   Zap,
@@ -25,6 +26,7 @@ interface Architecture2DCanvasProps {
   errorNodeId: string | null;
   packetQueue: FlowPacketBurst[];
   onPacketsConsumed: (ids: string[]) => void;
+  liveMode: boolean;
 }
 
 interface NodeLayout2D {
@@ -34,27 +36,27 @@ interface NodeLayout2D {
   h: number;
 }
 
-const WORLD_W = 1640;
+const WORLD_W = 1690;
 const WORLD_H = 920;
 
 const LAYOUT_2D: Record<string, NodeLayout2D> = {
-  client: { x: 64, y: 405, w: 224, h: 108 },
-  edge: { x: 356, y: 405, w: 224, h: 108 },
-  'api-gateway': { x: 648, y: 396, w: 242, h: 126 },
+  client: { x: 48, y: 404, w: 244, h: 112 },
+  edge: { x: 356, y: 404, w: 244, h: 112 },
+  'api-gateway': { x: 664, y: 396, w: 256, h: 128 },
 
-  'user-service': { x: 980, y: 60, w: 236, h: 106 },
-  'event-service': { x: 980, y: 196, w: 236, h: 106 },
-  'booking-service': { x: 980, y: 332, w: 236, h: 106 },
-  'payment-service': { x: 980, y: 468, w: 236, h: 106 },
-  'ticket-service': { x: 980, y: 604, w: 236, h: 106 },
-  'notification-service': { x: 980, y: 740, w: 236, h: 106 },
+  'user-service': { x: 1004, y: 58, w: 248, h: 110 },
+  'event-service': { x: 1004, y: 194, w: 248, h: 110 },
+  'booking-service': { x: 1004, y: 330, w: 248, h: 110 },
+  'payment-service': { x: 1004, y: 466, w: 248, h: 110 },
+  'ticket-service': { x: 1004, y: 602, w: 248, h: 110 },
+  'notification-service': { x: 1004, y: 738, w: 248, h: 110 },
 
-  'google-cf': { x: 1334, y: 60, w: 236, h: 106 },
-  postgres: { x: 1334, y: 196, w: 236, h: 106 },
-  redis: { x: 1334, y: 332, w: 236, h: 106 },
-  midtrans: { x: 1334, y: 468, w: 236, h: 106 },
-  rabbitmq: { x: 1334, y: 604, w: 236, h: 106 },
-  resend: { x: 1334, y: 740, w: 236, h: 106 },
+  'google-cf': { x: 1380, y: 58, w: 248, h: 110 },
+  postgres: { x: 1380, y: 194, w: 248, h: 110 },
+  redis: { x: 1380, y: 330, w: 248, h: 110 },
+  midtrans: { x: 1380, y: 466, w: 248, h: 110 },
+  rabbitmq: { x: 1380, y: 602, w: 248, h: 110 },
+  resend: { x: 1380, y: 738, w: 248, h: 110 },
 };
 
 interface BezierPoints {
@@ -69,9 +71,13 @@ interface BezierPoints {
   d: string;
 }
 
-function computeBezier(fromId: string, toId: string): BezierPoints | null {
-  const a = LAYOUT_2D[fromId];
-  const b = LAYOUT_2D[toId];
+function computeBezier(
+  positions: Record<string, NodeLayout2D>,
+  fromId: string,
+  toId: string,
+): BezierPoints | null {
+  const a = positions[fromId];
+  const b = positions[toId];
   if (!a || !b) return null;
 
   const goingRight = b.x >= a.x;
@@ -140,7 +146,7 @@ function NodeIcon({ spec }: { spec: ArchNodeSpec }) {
 
 interface AnimatedPacket2D {
   id: string;
-  bezier: BezierPoints;
+  fromNodeId: string;
   toNodeId: string;
   color: string;
   isError: boolean;
@@ -154,6 +160,7 @@ interface RenderedPacketDot {
   y: number;
   tailX: number;
   tailY: number;
+  angleDeg: number;
   color: string;
   isError: boolean;
 }
@@ -166,11 +173,20 @@ export default function Architecture2DCanvas({
   errorNodeId,
   packetQueue,
   onPacketsConsumed,
+  liveMode,
 }: Architecture2DCanvasProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 0.72 });
+  const [positions, setPositions] = useState<Record<string, NodeLayout2D>>(() => ({ ...LAYOUT_2D }));
+  const positionsRef = useRef(positions);
+  positionsRef.current = positions;
+
   const [dragging, setDragging] = useState(false);
+  const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
   const dragOriginRef = useRef({ mx: 0, my: 0, x: 0, y: 0, moved: false });
+  const dragNodeRef = useRef<{ id: string; mx: number; my: number; ox: number; oy: number; moved: boolean } | null>(
+    null,
+  );
 
   // Active flying packets & landing flash timestamps
   const packetsRef = useRef<AnimatedPacket2D[]>([]);
@@ -182,9 +198,9 @@ export default function Architecture2DCanvas({
   const edgeCurves = useMemo(() => {
     return ARCH_EDGES.map((edge) => ({
       edge,
-      bezier: computeBezier(edge.from, edge.to),
+      bezier: computeBezier(positions, edge.from, edge.to),
     })).filter((x): x is { edge: (typeof ARCH_EDGES)[number]; bezier: BezierPoints } => Boolean(x.bezier));
-  }, []);
+  }, [positions]);
 
   const fitToViewport = useCallback(() => {
     const el = viewportRef.current;
@@ -213,11 +229,10 @@ export default function Architecture2DCanvas({
     const consumed: string[] = [];
     const now = performance.now();
     for (const burst of packetQueue) {
-      const bezier = computeBezier(burst.from, burst.to);
-      if (bezier) {
+      if (positionsRef.current[burst.from] && positionsRef.current[burst.to]) {
         packetsRef.current.push({
           id: burst.id,
-          bezier,
+          fromNodeId: burst.from,
           toNodeId: burst.to,
           color: burst.isError ? '#EF4444' : burst.color,
           isError: Boolean(burst.isError),
@@ -232,7 +247,7 @@ export default function Architecture2DCanvas({
     }
   }, [packetQueue, onPacketsConsumed]);
 
-  // 60fps packet animation loop along exact SVG Bezier curves
+  // 60fps packet animation loop along exact LIVE SVG Bezier curves (follows dragged nodes!)
   useEffect(() => {
     let raf = 0;
     const tick = (now: number) => {
@@ -240,6 +255,7 @@ export default function Architecture2DCanvas({
       if (list.length > 0) {
         const nextDots: RenderedPacketDot[] = [];
         const arrived: { nodeId: string; color: string; isError: boolean }[] = [];
+        const curPositions = positionsRef.current;
 
         for (let i = list.length - 1; i >= 0; i -= 1) {
           const p = list[i];
@@ -249,14 +265,18 @@ export default function Architecture2DCanvas({
             list.splice(i, 1);
             continue;
           }
-          const head = evalCubicBezier(p.bezier, Math.max(0, progress));
-          const tail = evalCubicBezier(p.bezier, Math.max(0, progress - 0.085));
+          const bezier = computeBezier(curPositions, p.fromNodeId, p.toNodeId);
+          if (!bezier) continue;
+          const head = evalCubicBezier(bezier, Math.max(0, progress));
+          const tail = evalCubicBezier(bezier, Math.max(0, progress - 0.11));
+          const angleDeg = (Math.atan2(head.y - tail.y, head.x - tail.x) * 180) / Math.PI;
           nextDots.push({
             id: p.id,
             x: head.x,
             y: head.y,
             tailX: tail.x,
             tailY: tail.y,
+            angleDeg,
             color: p.color,
             isError: p.isError,
           });
@@ -324,7 +344,39 @@ export default function Architecture2DCanvas({
     };
   };
 
+  const handleNodePointerDown = (e: React.PointerEvent<HTMLButtonElement>, nodeId: string) => {
+    e.stopPropagation();
+    const cur = positionsRef.current[nodeId];
+    if (!cur) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setDraggingNodeId(nodeId);
+    dragNodeRef.current = {
+      id: nodeId,
+      mx: e.clientX,
+      my: e.clientY,
+      ox: cur.x,
+      oy: cur.y,
+      moved: false,
+    };
+  };
+
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragNodeRef.current) {
+      const dn = dragNodeRef.current;
+      const rawDx = e.clientX - dn.mx;
+      const rawDy = e.clientY - dn.my;
+      if (Math.hypot(rawDx, rawDy) > 4) {
+        dn.moved = true;
+      }
+      const nextX = dn.ox + rawDx / transform.scale;
+      const nextY = dn.oy + rawDy / transform.scale;
+      setPositions((prev) => ({
+        ...prev,
+        [dn.id]: { ...prev[dn.id], x: nextX, y: nextY },
+      }));
+      return;
+    }
+
     if (!dragging) return;
     const dx = e.clientX - dragOriginRef.current.mx;
     const dy = e.clientY - dragOriginRef.current.my;
@@ -339,6 +391,15 @@ export default function Architecture2DCanvas({
   };
 
   const handlePointerUp = () => {
+    if (dragNodeRef.current) {
+      const dn = dragNodeRef.current;
+      dragNodeRef.current = null;
+      setDraggingNodeId(null);
+      if (!dn.moved) {
+        onSelectNode(dn.id);
+      }
+      return;
+    }
     if (dragging && !dragOriginRef.current.moved) {
       onSelectNode(null);
     }
@@ -401,11 +462,11 @@ export default function Architecture2DCanvas({
       >
         {/* Subtle Architectural Layer Column Labels (n8n Swimlanes) */}
         {[
-          { x: 64, w: 224, label: '01 · CLIENT' },
-          { x: 356, w: 224, label: '02 · EDGE PROXY' },
-          { x: 648, w: 242, label: '03 · API GATEWAY' },
-          { x: 980, w: 236, label: '04 · RUST MICROSERVICES' },
-          { x: 1334, w: 236, label: '05 · DATA & INTEGRATIONS' },
+          { x: 48, w: 244, label: '01 · CLIENT' },
+          { x: 356, w: 244, label: '02 · EDGE PROXY' },
+          { x: 664, w: 256, label: '03 · API GATEWAY' },
+          { x: 1004, w: 248, label: '04 · RUST MICROSERVICES' },
+          { x: 1380, w: 248, label: '05 · DATA & INTEGRATIONS' },
         ].map((lane) => (
           <div
             key={lane.label}
@@ -463,8 +524,8 @@ export default function Architecture2DCanvas({
                   strokeDasharray={broken ? '6 6' : edge.dashed ? '7 6' : undefined}
                   strokeLinecap="round"
                 />
-                {/* Ambient animated flow pulse on healthy edges */}
-                {!broken && (
+                {/* Ambient animated flow pulse on healthy edges (hidden in Live Mode to keep cables crisp) */}
+                {!broken && !liveMode && (
                   <circle r={highlighted ? 3.5 : 2.6} fill="#E0F2FE" opacity={highlighted ? 0.9 : 0.45}>
                     <animateMotion
                       dur={highlighted ? '2.2s' : '4.4s'}
@@ -477,7 +538,7 @@ export default function Architecture2DCanvas({
             );
           })}
 
-          {/* Real-Time / Simulated Luminous Data Packets */}
+          {/* Real-Time / Simulated Luminous Directional Data Packets */}
           {renderedDots.map((dot) => (
             <g key={dot.id} filter="url(#fnx-glow-2d)">
               <line
@@ -486,19 +547,21 @@ export default function Architecture2DCanvas({
                 x2={dot.x}
                 y2={dot.y}
                 stroke={dot.color}
-                strokeWidth="5"
+                strokeWidth="5.5"
                 strokeLinecap="round"
-                strokeOpacity="0.8"
+                strokeOpacity="0.85"
               />
-              <circle cx={dot.x} cy={dot.y} r="9" fill={dot.color} opacity="0.4" />
-              <circle cx={dot.x} cy={dot.y} r="5.5" fill="#FFFFFF" stroke={dot.color} strokeWidth="2.5" />
+              <circle cx={dot.x} cy={dot.y} r="11" fill={dot.color} opacity="0.32" />
+              <g transform={`translate(${dot.x}, ${dot.y}) rotate(${dot.angleDeg})`}>
+                <polygon points="10,0 -6,-6 -3,0 -6,6" fill="#FFFFFF" stroke={dot.color} strokeWidth="2" />
+              </g>
             </g>
           ))}
         </svg>
 
-        {/* Interactive 2D n8n Node Cards */}
+        {/* Interactive Draggable 2D n8n Node Cards */}
         {ARCH_NODES.map((spec) => {
-          const box = LAYOUT_2D[spec.id];
+          const box = positions[spec.id];
           if (!box) return null;
 
           const live = nodeStates[spec.id] ?? { status: 'ok' };
@@ -507,65 +570,29 @@ export default function Architecture2DCanvas({
           const isSelected = selectedNodeId === spec.id;
           const isActive = activeSet.has(spec.id);
           const isErr = errorNodeId === spec.id;
+          const isDraggingThis = draggingNodeId === spec.id;
           const flash = flashNodes[spec.id];
           const accent = isDown || isErr ? '#EF4444' : isDegraded ? '#F59E0B' : spec.accentHex;
+          const isHub = spec.id === 'api-gateway';
 
           return (
             <button
               key={spec.id}
               type="button"
               data-arch-node={spec.id}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectNode(spec.id);
-              }}
+              onPointerDown={(e) => handleNodePointerDown(e, spec.id)}
               style={{
                 left: box.x,
                 top: box.y,
                 width: box.w,
                 height: box.h,
-                boxShadow:
-                  flash || isActive
-                    ? `0 0 0 2px ${flash?.color ?? accent}, 0 0 32px ${flash?.color ?? accent}66`
-                    : isSelected
-                      ? '0 0 0 2px #38BDF8, 0 12px 34px rgba(56,189,248,0.28)'
-                      : isDown
-                        ? '0 0 0 1.5px rgba(239,68,68,0.7), 0 12px 26px rgba(239,68,68,0.2)'
-                        : '0 14px 32px rgba(2,6,23,0.65)',
               }}
-              className={`group absolute flex flex-col justify-between rounded-2xl border text-left transition-all duration-200 ${
-                isDown
-                  ? 'border-rose-500/60 bg-[#1B0D14]/95'
-                  : isSelected || isActive
-                    ? 'border-sky-400/70 bg-[#0F1E3B]/95'
-                    : 'border-white/12 bg-[#0D1629]/95 hover:border-white/30 hover:bg-[#111D35]'
+              className={`group absolute rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                isDraggingThis
+                  ? 'z-30 scale-[1.03] cursor-grabbing transition-none'
+                  : 'z-10 cursor-grab transition-transform duration-200 hover:-translate-y-0.5'
               }`}
             >
-              {/* Top colored accent ribbon */}
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-0 top-0 h-1 rounded-t-2xl"
-                style={{ backgroundColor: accent }}
-              />
-
-              {/* n8n Input Connector Socket (Left) */}
-              {spec.id !== 'client' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -left-[7px] top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-[#050A17]"
-                  style={{ backgroundColor: accent }}
-                />
-              )}
-
-              {/* n8n Output Connector Socket (Right) */}
-              {spec.category !== 'external' && spec.id !== 'postgres' && spec.id !== 'redis' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-[7px] top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-[#050A17]"
-                  style={{ backgroundColor: accent }}
-                />
-              )}
-
               {/* Execution ripple ring when a live packet hits this node */}
               {flash && (
                 <span
@@ -575,66 +602,144 @@ export default function Architecture2DCanvas({
                 />
               )}
 
-              {/* Header row */}
-              <div className="flex items-start justify-between gap-2 px-3.5 pt-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className="grid h-8 w-8 shrink-0 place-items-center rounded-xl ring-1 ring-white/10"
-                    style={{ backgroundColor: `${accent}24`, color: accent }}
-                  >
-                    <NodeIcon spec={spec} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-extrabold text-white">{spec.shortLabel}</p>
-                    <p className="truncate font-mono text-[10px] text-slate-400">
-                      {spec.tech}
-                      {spec.port ? ` :${spec.port}` : ''}
-                    </p>
+              {/* Clipped inner glass card surface (clean rounded corners, zero overflow) */}
+              <div
+                style={{
+                  borderColor:
+                    flash || isActive
+                      ? flash?.color ?? accent
+                      : isSelected
+                        ? '#38BDF8'
+                        : isDown
+                          ? 'rgba(239, 68, 68, 0.55)'
+                          : 'rgba(148, 163, 184, 0.18)',
+                  boxShadow:
+                    flash || isActive
+                      ? `0 0 0 1px ${flash?.color ?? accent}, 0 14px 36px ${flash?.color ?? accent}44, inset 0 1px 0 rgba(255,255,255,0.08)`
+                      : isSelected
+                        ? '0 0 0 1px rgba(56,189,248,0.85), 0 14px 36px rgba(56,189,248,0.22), inset 0 1px 0 rgba(255,255,255,0.1)'
+                        : isDown
+                          ? '0 12px 28px rgba(239,68,68,0.16), inset 0 1px 0 rgba(255,255,255,0.05)'
+                          : '0 16px 34px rgba(2,6,23,0.62), inset 0 1px 0 rgba(255,255,255,0.06)',
+                }}
+                className={`relative flex h-full w-full flex-col justify-between overflow-hidden rounded-2xl border backdrop-blur-md transition-colors duration-200 ${
+                  isDown
+                    ? 'bg-gradient-to-b from-[#1F1018]/95 to-[#13090F]/95'
+                    : isSelected || isActive
+                      ? 'bg-gradient-to-b from-[#132344]/95 to-[#0B1429]/95'
+                      : 'bg-gradient-to-b from-[#111B30]/95 to-[#0A1120]/95 group-hover:from-[#16233D]/95'
+                }`}
+              >
+                {/* Cleanly clipped top hairline gradient accent */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
+                  style={{
+                    background: `linear-gradient(90deg, ${accent} 0%, ${accent}44 70%, transparent 100%)`,
+                  }}
+                />
+
+                {/* Soft tinted corner aura behind icon */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -left-8 -top-8 h-24 w-24 rounded-full blur-2xl"
+                  style={{ backgroundColor: accent, opacity: isDown ? 0.16 : 0.14 }}
+                />
+
+                {/* Header Row */}
+                <div className="relative flex items-center justify-between gap-2.5 px-3.5 pt-3.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`grid shrink-0 place-items-center rounded-xl border border-white/10 ${
+                        isHub ? 'h-10 w-10' : 'h-9 w-9'
+                      }`}
+                      style={{
+                        backgroundColor: `${accent}1F`,
+                        color: accent,
+                        boxShadow: `inset 0 1px 0 ${accent}33`,
+                      }}
+                    >
+                      <NodeIcon spec={spec} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[13.5px] font-bold tracking-tight text-slate-50">
+                        {spec.shortLabel}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] font-medium text-slate-400">
+                        {spec.tech}
+                      </p>
+                    </div>
                   </div>
+
+                  {/* Clean compact live status indicator */}
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${
+                      isDown
+                        ? 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/35'
+                        : isDegraded
+                          ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/35'
+                          : 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isDown ? 'animate-pulse bg-rose-400' : isDegraded ? 'bg-amber-400' : 'bg-emerald-400'
+                      }`}
+                    />
+                    {isDown ? 'OFF' : isDegraded ? 'WARN' : 'ON'}
+                  </span>
                 </div>
 
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${
-                    isDown
-                      ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40'
-                      : isDegraded
-                        ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                        : 'bg-emerald-500/18 text-emerald-300 ring-1 ring-emerald-500/35'
-                  }`}
-                >
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isDown ? 'animate-pulse bg-rose-400' : isDegraded ? 'bg-amber-400' : 'bg-emerald-400'
-                    }`}
-                  />
-                  {isDown ? 'OFF' : isDegraded ? 'WARN' : 'ON'}
-                </span>
+                {/* Sleek Dark Footer Telemetry Bar */}
+                <div className="relative flex items-center justify-between border-t border-white/[0.06] bg-black/25 px-3.5 py-2 font-mono text-[10.5px]">
+                  <span className={isDown ? 'font-bold text-rose-400' : 'font-semibold text-sky-300'}>
+                    {isDown
+                      ? 'OFFLINE'
+                      : typeof live.latencyMs === 'number'
+                        ? `${live.latencyMs} ms`
+                        : 'READY'}
+                  </span>
+                  <span className="truncate text-slate-400">
+                    {spec.port ? `:${spec.port}` : ''}
+                    {typeof live.memoryMb === 'number'
+                      ? ` · ${live.memoryMb.toFixed(1)} MB`
+                      : spec.database
+                        ? ` · ${spec.database.replace('farnovix_', '')}`
+                        : ''}
+                  </span>
+                </div>
               </div>
 
-              {/* Footer metrics strip */}
-              <div className="flex items-center justify-between border-t border-white/[0.08] px-3.5 py-2 font-mono text-[10px]">
-                <span className={isDown ? 'font-bold text-rose-400' : 'font-semibold text-sky-300'}>
-                  {isDown
-                    ? 'NO RESPONSE'
-                    : typeof live.latencyMs === 'number'
-                      ? `${live.latencyMs} ms`
-                      : 'ACTIVE'}
-                </span>
-                <span className="truncate text-slate-400">
-                  {typeof live.memoryMb === 'number'
-                    ? `${live.memoryMb.toFixed(1)} MB`
-                    : spec.database
-                      ? spec.database.replace('farnovix_', '')
-                      : spec.category.toUpperCase()}
-                </span>
-              </div>
+              {/* n8n Input Connector Socket (Left — outside clipped surface) */}
+              {spec.id !== 'client' && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -left-[6px] top-1/2 z-10 h-3 w-3 -translate-y-1/2 rounded-full bg-[#070D1C] transition-transform duration-200 group-hover:scale-125"
+                  style={{
+                    border: `2px solid ${accent}`,
+                    boxShadow: `0 0 8px ${accent}88`,
+                  }}
+                />
+              )}
+
+              {/* n8n Output Connector Socket (Right — outside clipped surface) */}
+              {spec.category !== 'external' && spec.id !== 'postgres' && spec.id !== 'redis' && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-[6px] top-1/2 z-10 h-3 w-3 -translate-y-1/2 rounded-full bg-[#070D1C] transition-transform duration-200 group-hover:scale-125"
+                  style={{
+                    border: `2px solid ${accent}`,
+                    boxShadow: `0 0 8px ${accent}88`,
+                  }}
+                />
+              )}
             </button>
           );
         })}
       </div>
 
       {/* Bottom-Left 2D Canvas Zoom / Fit Controls */}
-      <div className="fixed bottom-20 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-white/12 bg-slate-950/82 p-1 shadow-xl backdrop-blur-xl md:bottom-4 md:left-4 md:gap-1">
+      <div className="fixed bottom-20 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-xl backdrop-blur-xl md:bottom-4 md:left-4 md:gap-1">
         <button
           type="button"
           onClick={() => adjustZoom(-0.12)}
@@ -662,6 +767,17 @@ export default function Architecture2DCanvas({
           className="grid h-8 w-8 place-items-center rounded-lg text-sky-300 transition hover:bg-sky-500/20"
         >
           <Maximize2 className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPositions({ ...LAYOUT_2D });
+            fitToViewport();
+          }}
+          title="Reset Node Positions"
+          className="grid h-8 w-8 place-items-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

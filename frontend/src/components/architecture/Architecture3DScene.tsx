@@ -32,6 +32,7 @@ interface Architecture3DSceneProps {
   cameraPreset: CameraPreset;
   presetVersion: number;
   autoOrbit: boolean;
+  liveMode: boolean;
 }
 
 interface NodeMeshBundle {
@@ -55,6 +56,7 @@ interface EdgeBundle {
   from: string;
   to: string;
   curve: THREE.CubicBezierCurve3;
+  tubeMesh: THREE.Mesh;
   tubeMat: THREE.MeshBasicMaterial;
   baseColor: THREE.Color;
   ambientDot: THREE.Mesh;
@@ -312,6 +314,7 @@ export default function Architecture3DScene({
   cameraPreset,
   presetVersion,
   autoOrbit,
+  liveMode,
 }: Architecture3DSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
 
@@ -330,6 +333,9 @@ export default function Architecture3DScene({
 
   const autoOrbitRef = useRef(autoOrbit);
   autoOrbitRef.current = autoOrbit;
+
+  const liveModeRef = useRef(liveMode);
+  liveModeRef.current = liveMode;
 
   const onSelectRef = useRef(onSelectNode);
   onSelectRef.current = onSelectNode;
@@ -669,6 +675,7 @@ export default function Architecture3DScene({
         from: edge.from,
         to: edge.to,
         curve,
+        tubeMesh,
         tubeMat,
         baseColor,
         ambientDot,
@@ -678,6 +685,27 @@ export default function Architecture3DScene({
       edgeBundles.push(eb);
       edgeLookup.set(`${edge.from}->${edge.to}`, eb);
     }
+
+    const rebuildEdgesForNode = (movedNodeId: string) => {
+      for (const eb of edgeBundles) {
+        if (eb.from !== movedNodeId && eb.to !== movedNodeId) continue;
+        const fromBundle = nodeBundles.get(eb.from);
+        const toBundle = nodeBundles.get(eb.to);
+        if (!fromBundle || !toBundle) continue;
+        const fromW = eb.from === 'api-gateway' ? 4.3 : 3.8;
+        const toW = eb.to === 'api-gateway' ? 4.3 : 3.8;
+        const nextCurve = buildEdgeCurve(
+          new THREE.Vector3(fromBundle.group.position.x, fromBundle.baseY, fromBundle.group.position.z),
+          new THREE.Vector3(toBundle.group.position.x, toBundle.baseY, toBundle.group.position.z),
+          fromW,
+          toW,
+        );
+        eb.curve = nextCurve;
+        const nextGeo = new THREE.TubeGeometry(nextCurve, 36, 0.052, 8, false);
+        eb.tubeMesh.geometry.dispose();
+        eb.tubeMesh.geometry = nextGeo;
+      }
+    };
 
     // Active Comets & Shockwave Rings
     const activeComets: ActiveComet[] = [];
@@ -722,8 +750,8 @@ export default function Architecture3DScene({
       const curve =
         existingEdge?.curve ??
         buildEdgeCurve(
-          new THREE.Vector3(...fromBundle.spec.position),
-          new THREE.Vector3(...toBundle.spec.position),
+          new THREE.Vector3(fromBundle.group.position.x, fromBundle.baseY, fromBundle.group.position.z),
+          new THREE.Vector3(toBundle.group.position.x, toBundle.baseY, toBundle.group.position.z),
           burst.from === 'api-gateway' ? 4.3 : 3.8,
           burst.to === 'api-gateway' ? 4.3 : 3.8,
         );
@@ -771,10 +799,15 @@ export default function Architecture3DScene({
       });
     };
 
-    // Raycaster for hover & click selection
+    // Raycaster for hover, click selection, and 3D node dragging (pipes follow live!)
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const dragHitPoint = new THREE.Vector3();
+    const dragOffset = new THREE.Vector3();
     let hoveredNodeId: string | null = null;
+    let draggedNodeId: string | null = null;
+    let draggedMoved = false;
     let pointerDownPos = { x: 0, y: 0 };
 
     const updatePointer = (e: PointerEvent) => {
@@ -786,19 +819,71 @@ export default function Architecture3DScene({
     const handlePointerMove = (e: PointerEvent) => {
       updatePointer(e);
       raycaster.setFromCamera(pointer, camera);
+
+      if (draggedNodeId) {
+        const bundle = nodeBundles.get(draggedNodeId);
+        if (bundle && raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+          const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+          if (dist > 5) draggedMoved = true;
+          if (draggedMoved) {
+            bundle.group.position.x = Math.max(-26, Math.min(26, dragHitPoint.x + dragOffset.x));
+            bundle.group.position.z = Math.max(-18, Math.min(18, dragHitPoint.z + dragOffset.z));
+            rebuildEdgesForNode(draggedNodeId);
+          }
+        }
+        renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
+
       const hits = raycaster.intersectObjects(clickableMeshes, false);
       const hitId = hits.length > 0 ? (hits[0].object.userData.nodeId as string) : null;
       hoveredNodeId = hitId;
-      renderer.domElement.style.cursor = hitId ? 'pointer' : 'grab';
+      renderer.domElement.style.cursor = hitId ? 'grab' : 'default';
     };
 
     const handlePointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+      updatePointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const hitId = hits[0].object.userData.nodeId as string;
+        const bundle = nodeBundles.get(hitId);
+        if (bundle) {
+          draggedNodeId = hitId;
+          draggedMoved = false;
+          controls.enabled = false;
+          dragPlane.set(new THREE.Vector3(0, 1, 0), -bundle.baseY);
+          if (raycaster.ray.intersectPlane(dragPlane, dragHitPoint)) {
+            dragOffset.set(
+              bundle.group.position.x - dragHitPoint.x,
+              0,
+              bundle.group.position.z - dragHitPoint.z,
+            );
+          } else {
+            dragOffset.set(0, 0, 0);
+          }
+          renderer.domElement.style.cursor = 'grabbing';
+        }
+      }
     };
 
     const handlePointerUp = (e: PointerEvent) => {
+      if (draggedNodeId) {
+        const finishedId = draggedNodeId;
+        const wasDragged = draggedMoved;
+        draggedNodeId = null;
+        draggedMoved = false;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = hoveredNodeId ? 'grab' : 'default';
+        if (!wasDragged) {
+          onSelectRef.current(finishedId);
+        }
+        return;
+      }
+
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (dist > 6) return; // user was orbiting/dragging, not clicking
+      if (dist > 6) return; // user was orbiting/dragging camera, not clicking
       updatePointer(e);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(clickableMeshes, false);
@@ -930,10 +1015,14 @@ export default function Architecture3DScene({
             selectedId === edge.to ||
             (activeSet.has(edge.from) && activeSet.has(edge.to));
           edge.tubeMat.opacity = highlighted ? 0.82 : 0.38;
-          edge.ambientDot.visible = true;
-          edge.ambientOffset = (edge.ambientOffset + dt * edge.ambientSpeed) % 1;
-          const pos = edge.curve.getPointAt(edge.ambientOffset);
-          edge.ambientDot.position.copy(pos);
+          if (liveModeRef.current) {
+            edge.ambientDot.visible = false;
+          } else {
+            edge.ambientDot.visible = true;
+            edge.ambientOffset = (edge.ambientOffset + dt * edge.ambientSpeed) % 1;
+            const pos = edge.curve.getPointAt(edge.ambientOffset);
+            edge.ambientDot.position.copy(pos);
+          }
         }
       }
 
