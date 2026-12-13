@@ -788,11 +788,11 @@ export default function Checkout() {
             </AnimatePresence>
 
             <div className="mt-6 hidden items-center justify-between gap-3 border-t border-slate-100 pt-5 lg:flex">
-              <Button type="button" variant="ghost" size="sm" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>{tr('Back', 'Kembali')}</Button>
+              <Button type="button" variant="ghost" size="sm" className="!rounded-xl" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>{tr('Back', 'Kembali')}</Button>
               {step < STEPS.length - 1 ? (
-                <Button type="button" size="sm" className="!h-9 !px-4 !text-[13px]" onClick={next}>{tr('Continue', 'Lanjut')}</Button>
+                <Button type="button" size="sm" className="!h-9 !rounded-xl !px-5 !text-[13px]" onClick={next}>{tr('Continue', 'Lanjut')}</Button>
               ) : (
-                <Button type="submit" size="sm" className="!h-9 !px-4 !text-[13px]" loading={processing} icon={ShieldCheck}>
+                <Button type="submit" size="sm" className="!h-9 !rounded-xl !px-5 !text-[13px]" loading={processing} icon={ShieldCheck}>
                   {processing ? tr('Processing...', 'Memproses...') : `${tr('Pay', 'Bayar')} ${formatPrice(total)}`}
                 </Button>
               )}
@@ -889,16 +889,16 @@ export default function Checkout() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {step > 0 && (
-              <Button type="button" variant="outline" size="sm" onClick={() => setStep((s) => s - 1)}>
+              <Button type="button" variant="outline" size="sm" className="!rounded-xl" onClick={() => setStep((s) => s - 1)}>
                 {tr('Back', 'Kembali')}
               </Button>
             )}
             {step < STEPS.length - 1 ? (
-              <Button type="button" size="sm" className="px-5" onClick={next}>
+              <Button type="button" size="sm" className="!rounded-xl px-5" onClick={next}>
                 {tr('Continue', 'Lanjut')}
               </Button>
             ) : (
-              <Button type="submit" form="checkout-form" size="sm" className="px-4" loading={processing} icon={ShieldCheck}>
+              <Button type="submit" form="checkout-form" size="sm" className="!rounded-xl px-4" loading={processing} icon={ShieldCheck}>
                 {processing ? tr('Processing...', 'Proses...') : tr('Pay', 'Bayar')}
               </Button>
             )}
