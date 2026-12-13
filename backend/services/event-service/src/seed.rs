@@ -6,8 +6,6 @@ use uuid::Uuid;
 use crate::models::TicketQuotaSyncPayload;
 
 const ORG_1: Uuid = Uuid::from_u128(0x00000000_0000_4000_a000_000000000001);
-const ORG_2: Uuid = Uuid::from_u128(0x00000000_0000_4000_a000_000000000002);
-const ORG_3: Uuid = Uuid::from_u128(0x00000000_0000_4000_a000_000000000003);
 
 const fn ev_uuid(n: u128) -> Uuid {
     Uuid::from_u128(0x00000000_0000_4000_e000_000000000000 | n)
@@ -88,7 +86,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "bandung-design-week-2027",
         title: "Bandung Design Week 2027",
         category: "pameran",
-        organizer_id: ORG_2,
+        organizer_id: ORG_1,
         start_date: "2026-12-19",
         end_date: "2026-12-21",
         time_label: "10:00 - 21:00 WIB",
@@ -114,7 +112,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "kopi-pagi-teater-yogyakarta",
         title: "Kopi Pagi: Teater Tiga Babak",
         category: "teater",
-        organizer_id: ORG_3,
+        organizer_id: ORG_1,
         start_date: "2027-01-09",
         end_date: "2027-01-09",
         time_label: "20:00 WIB",
@@ -166,7 +164,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "sunrise-trip-kawah-ijen",
         title: "Sunrise Trip Kawah Ijen",
         category: "wisata",
-        organizer_id: ORG_2,
+        organizer_id: ORG_1,
         start_date: "2027-03-06",
         end_date: "2027-03-06",
         time_label: "01:00 - 12:00 WIB",
@@ -192,7 +190,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "talkshow-startup-surabaya",
         title: "Talkshow: Membangun Startup dari Kota Kecil",
         category: "talkshow",
-        organizer_id: ORG_3,
+        organizer_id: ORG_1,
         start_date: "2026-12-09",
         end_date: "2026-12-09",
         time_label: "13:00 - 16:00 WIB",
@@ -218,7 +216,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "workshop-fotografi-malam-bandung",
         title: "Workshop Fotografi Malam",
         category: "workshop",
-        organizer_id: ORG_2,
+        organizer_id: ORG_1,
         start_date: "2027-01-04",
         end_date: "2027-01-04",
         time_label: "16:00 - 19:00 WIB",
@@ -244,7 +242,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "kompetisi-robotik-pelajar-nasional",
         title: "Kompetisi Robotik Pelajar Nasional",
         category: "kompetisi",
-        organizer_id: ORG_3,
+        organizer_id: ORG_1,
         start_date: "2027-03-20",
         end_date: "2027-03-22",
         time_label: "08:00 - 17:00 WIB",
@@ -322,7 +320,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "festival-musik-kampung-surabaya",
         title: "Festival Musik Kampung",
         category: "musik",
-        organizer_id: ORG_2,
+        organizer_id: ORG_1,
         start_date: "2027-01-30",
         end_date: "2027-01-30",
         time_label: "15:00 - 23:00 WIB",
@@ -374,7 +372,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "talkshow-investasi-pemula-jakarta",
         title: "Keuangan Muda: Talkshow Investasi Pemula",
         category: "talkshow",
-        organizer_id: ORG_3,
+        organizer_id: ORG_1,
         start_date: "2026-12-15",
         end_date: "2026-12-15",
         time_label: "10:00 - 12:00 WIB",
@@ -397,7 +395,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "teater-anak-hutan-bercerita",
         title: "Pentas Teater Anak: Hutan Bercerita",
         category: "teater",
-        organizer_id: ORG_3,
+        organizer_id: ORG_1,
         start_date: "2026-11-22",
         end_date: "2026-11-22",
         time_label: "10:00 WIB",
@@ -420,7 +418,7 @@ const SEED_EVENTS: &[SeedEvent] = &[
         slug: "workshop-ux-writing-online",
         title: "Workshop UX Writing untuk Pemula",
         category: "workshop",
-        organizer_id: ORG_3,
+        organizer_id: ORG_1,
         start_date: "2027-02-06",
         end_date: "2027-02-06",
         time_label: "09:00 - 12:00 WIB",

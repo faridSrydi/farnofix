@@ -2,8 +2,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 const ORG_1: Uuid = Uuid::from_u128(0x00000000_0000_4000_a000_000000000001);
-const ORG_2: Uuid = Uuid::from_u128(0x00000000_0000_4000_a000_000000000002);
-const ORG_3: Uuid = Uuid::from_u128(0x00000000_0000_4000_a000_000000000003);
 
 const fn ev_uuid(n: u128) -> Uuid {
     Uuid::from_u128(0x00000000_0000_4000_e000_000000000000 | n)
@@ -25,32 +23,32 @@ pub async fn seed_if_empty(pool: &PgPool) -> anyhow::Result<()> {
     let quotas: &[(Uuid, Uuid, Uuid, &str, i64, i32, i32, bool)] = &[
         (tc_uuid(1, 1), ev_uuid(1), ORG_1, "Regular", 350_000, 1500, 1120, true),
         (tc_uuid(1, 2), ev_uuid(1), ORG_1, "VIP", 750_000, 300, 288, true),
-        (tc_uuid(2, 1), ev_uuid(2), ORG_2, "Harian", 45_000, 2000, 830, true),
-        (tc_uuid(2, 2), ev_uuid(2), ORG_2, "Pass 3 Hari", 120_000, 500, 410, true),
-        (tc_uuid(3, 1), ev_uuid(3), ORG_3, "Kelas Reguler", 150_000, 400, 388, true),
-        (tc_uuid(3, 2), ev_uuid(3), ORG_3, "Kelas Premium", 275_000, 80, 52, true),
+        (tc_uuid(2, 1), ev_uuid(2), ORG_1, "Harian", 45_000, 2000, 830, true),
+        (tc_uuid(2, 2), ev_uuid(2), ORG_1, "Pass 3 Hari", 120_000, 500, 410, true),
+        (tc_uuid(3, 1), ev_uuid(3), ORG_1, "Kelas Reguler", 150_000, 400, 388, true),
+        (tc_uuid(3, 2), ev_uuid(3), ORG_1, "Kelas Premium", 275_000, 80, 52, true),
         (tc_uuid(4, 1), ev_uuid(4), ORG_1, "5K", 175_000, 1000, 940, true),
         (tc_uuid(4, 2), ev_uuid(4), ORG_1, "10K", 250_000, 1200, 1050, true),
-        (tc_uuid(5, 1), ev_uuid(5), ORG_2, "Paket Standar", 690_000, 60, 41, true),
-        (tc_uuid(5, 2), ev_uuid(5), ORG_2, "Paket Fotografer", 950_000, 20, 18, true),
-        (tc_uuid(6, 1), ev_uuid(6), ORG_3, "Umum", 0, 200, 143, true),
-        (tc_uuid(6, 2), ev_uuid(6), ORG_3, "Mahasiswa", 0, 100, 100, true),
-        (tc_uuid(7, 1), ev_uuid(7), ORG_2, "Early Bird", 225_000, 25, 25, true),
-        (tc_uuid(7, 2), ev_uuid(7), ORG_2, "Reguler", 275_000, 25, 9, true),
-        (tc_uuid(8, 1), ev_uuid(8), ORG_3, "Penonton Harian", 25_000, 3000, 1200, true),
-        (tc_uuid(8, 2), ev_uuid(8), ORG_3, "Tim Peserta", 500_000, 64, 40, true),
+        (tc_uuid(5, 1), ev_uuid(5), ORG_1, "Paket Standar", 690_000, 60, 41, true),
+        (tc_uuid(5, 2), ev_uuid(5), ORG_1, "Paket Fotografer", 950_000, 20, 18, true),
+        (tc_uuid(6, 1), ev_uuid(6), ORG_1, "Umum", 0, 200, 143, true),
+        (tc_uuid(6, 2), ev_uuid(6), ORG_1, "Mahasiswa", 0, 100, 100, true),
+        (tc_uuid(7, 1), ev_uuid(7), ORG_1, "Early Bird", 225_000, 25, 25, true),
+        (tc_uuid(7, 2), ev_uuid(7), ORG_1, "Reguler", 275_000, 25, 9, true),
+        (tc_uuid(8, 1), ev_uuid(8), ORG_1, "Penonton Harian", 25_000, 3000, 1200, true),
+        (tc_uuid(8, 2), ev_uuid(8), ORG_1, "Tim Peserta", 500_000, 64, 40, true),
         (tc_uuid(9, 1), ev_uuid(9), ORG_1, "Umum", 35_000, 5000, 1870, true),
         (tc_uuid(9, 2), ev_uuid(9), ORG_1, "Keluarga", 90_000, 800, 220, true),
         (tc_uuid(10, 1), ev_uuid(10), ORG_1, "Festival Pass", 180_000, 400, 376, true),
         (tc_uuid(10, 2), ev_uuid(10), ORG_1, "Meet & Greet", 450_000, 30, 30, true),
-        (tc_uuid(11, 1), ev_uuid(11), ORG_2, "Presale", 99_000, 800, 600, true),
-        (tc_uuid(11, 2), ev_uuid(11), ORG_2, "Gerbang", 135_000, 1000, 180, true),
+        (tc_uuid(11, 1), ev_uuid(11), ORG_1, "Presale", 99_000, 800, 600, true),
+        (tc_uuid(11, 2), ev_uuid(11), ORG_1, "Gerbang", 135_000, 1000, 180, true),
         (tc_uuid(12, 1), ev_uuid(12), ORG_1, "Tiket Masuk", 15_000, 4000, 1200, true),
         (tc_uuid(12, 2), ev_uuid(12), ORG_1, "Paket Cicip", 75_000, 500, 80, true),
-        (tc_uuid(13, 1), ev_uuid(13), ORG_3, "Reguler", 95_000, 300, 212, true),
-        (tc_uuid(14, 1), ev_uuid(14), ORG_3, "Reguler", 50_000, 300, 296, false),
-        (tc_uuid(15, 1), ev_uuid(15), ORG_3, "Peserta Reguler", 120_000, 150, 61, true),
-        (tc_uuid(15, 2), ev_uuid(15), ORG_3, "Sertifikat Premium", 185_000, 50, 12, true),
+        (tc_uuid(13, 1), ev_uuid(13), ORG_1, "Reguler", 95_000, 300, 212, true),
+        (tc_uuid(14, 1), ev_uuid(14), ORG_1, "Reguler", 50_000, 300, 296, false),
+        (tc_uuid(15, 1), ev_uuid(15), ORG_1, "Peserta Reguler", 120_000, 150, 61, true),
+        (tc_uuid(15, 2), ev_uuid(15), ORG_1, "Sertifikat Premium", 185_000, 50, 12, true),
     ];
 
     for (tc_id, ev_id, org_id, name, price, quota, sold, active) in quotas {
