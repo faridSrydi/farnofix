@@ -84,10 +84,10 @@ interface GoogleAuthButtonProps {
 
 /**
  * Tombol resmi Google Identity Services (GIS) untuk login/daftar dengan akun Google nyata.
- * - Desktop: memakai `ux_mode: 'popup'` agar cepat tanpa pindah halaman.
- * - Mobile (HP): otomatis memakai `ux_mode: 'redirect'` ke `/api/v1/auth/google/redirect`
- *   untuk mencegah layar blank putih di `accounts.google.com/gsi/transform`.
- * - Menggunakan tinggi terkunci `44px` + shimmer skeleton halus agar tidak menyebabkan hentakan card.
+ * - Desktop: memakai `ux_mode: 'popup'` tanpa re-render saat role berubah.
+ * - Mobile (HP): memakai `ux_mode: 'redirect'` ke `/api/v1/auth/google/redirect`.
+ * - Sudut tegas (tanpa rounded), tinggi terkunci `40px` (persis tinggi `size: 'large'` Google),
+ *   dan baru cross-fade setelah iframe Google selesai paint penuh (nol hentakan).
  */
 export function GoogleAuthButton({
   mode,
@@ -97,16 +97,22 @@ export function GoogleAuthButton({
   onFallbackClick,
   fallbackLabel,
 }: GoogleAuthButtonProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
   callbackRef.current = onCredential;
   const [ready, setReady] = useState(false);
 
   const clientId = getGoogleClientId();
+  const useRedirect =
+    typeof window !== 'undefined' && isMobileBrowser() && window.location.protocol === 'https:';
+  // Di desktop (popup mode), role diambil langsung oleh onCredential callback tanpa perlu re-render iframe Google
+  const redirectRoleKey = useRedirect ? role : 'popup';
 
   useEffect(() => {
     if (!clientId || !containerRef.current) return;
     let cancelled = false;
+    let settleTimer: number | null = null;
     let fallbackTimer: number | null = null;
     setReady(false);
 
@@ -114,10 +120,10 @@ export function GoogleAuthButton({
       .then(() => {
         if (cancelled || !containerRef.current || !window.google?.accounts?.id) return;
         const container = containerRef.current;
-        const width = Math.min(400, Math.max(240, Math.floor(container.clientWidth || 356)));
+        const measuredWidth = wrapperRef.current?.clientWidth || container.clientWidth || 356;
+        const width = Math.min(400, Math.max(240, Math.floor(measuredWidth)));
         container.innerHTML = '';
 
-        const useRedirect = isMobileBrowser() && window.location.protocol === 'https:';
         const targetMode = mode === 'signup' ? 'register' : 'login';
         const loginUri = `${window.location.origin}/api/v1/auth/google/redirect?mode=${targetMode}&role=${role}`;
 
@@ -153,16 +159,22 @@ export function GoogleAuthButton({
           locale,
         });
 
-        // Tunggu sampai iframe tombol Google benar-benar selesai dimuat agar tidak ada kedip/hentakan
-        const iframe = container.querySelector('iframe');
-        const markReady = () => {
+        // Tunggu iframe tombol Google selesai load + jeda singkat agar font/personalisasi stabil dulu sebelum fade-in
+        const reveal = () => {
           if (!cancelled) setReady(true);
         };
+        const iframe = container.querySelector('iframe');
         if (iframe) {
-          iframe.addEventListener('load', markReady, { once: true });
-          fallbackTimer = window.setTimeout(markReady, 1400);
+          iframe.addEventListener(
+            'load',
+            () => {
+              settleTimer = window.setTimeout(reveal, 220);
+            },
+            { once: true },
+          );
+          fallbackTimer = window.setTimeout(reveal, 1500);
         } else {
-          fallbackTimer = window.setTimeout(markReady, 350);
+          fallbackTimer = window.setTimeout(reveal, 400);
         }
       })
       .catch(() => {
@@ -171,16 +183,17 @@ export function GoogleAuthButton({
 
     return () => {
       cancelled = true;
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
       if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
     };
-  }, [clientId, mode, role, locale]);
+  }, [clientId, mode, redirectRoleKey, locale, useRedirect]);
 
   if (!clientId) {
     return (
       <button
         type="button"
         onClick={onFallbackClick}
-        className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 transition hover:bg-slate-50 active:scale-[0.99]"
+        className="flex h-10 w-full items-center justify-center gap-2.5 border border-slate-300 bg-white text-sm font-medium text-slate-700 transition hover:bg-slate-50 active:scale-[0.99]"
       >
         <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden="true">
           <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
@@ -194,16 +207,16 @@ export function GoogleAuthButton({
   }
 
   return (
-    <div className="relative h-[44px] w-full overflow-hidden rounded-xl">
+    <div ref={wrapperRef} className="relative h-[40px] w-full overflow-hidden">
       <div
         aria-hidden="true"
-        className={`skeleton pointer-events-none absolute inset-0 rounded-xl border border-slate-200/70 transition-opacity duration-300 ${
+        className={`skeleton pointer-events-none absolute inset-0 border border-slate-200/80 transition-opacity duration-300 ease-out ${
           ready ? 'opacity-0' : 'opacity-100'
         }`}
       />
       <div
         ref={containerRef}
-        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${
+        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ease-out ${
           ready ? 'opacity-100' : 'opacity-0'
         }`}
       />
