@@ -32,7 +32,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/otp/verify", post(handlers::verify_otp))
         .route("/auth/otp/resend", post(handlers::resend_otp))
         .route("/auth/google", post(handlers::google_auth))
-        .route("/auth/google/redirect", post(handlers::google_auth_redirect))
+        .route(
+            "/auth/google/redirect",
+            get(handlers::google_auth_oauth_callback).post(handlers::google_auth_redirect),
+        )
         .route("/auth/forgot-password", post(handlers::forgot_password))
         .route("/auth/reset-password", post(handlers::reset_password))
         .route("/auth/me", get(handlers::me))
@@ -91,6 +94,13 @@ async fn main() -> anyhow::Result<()> {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
+    let google_client_secret = std::env::var("GOOGLE_CLIENT_SECRET")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let public_app_url = env_or("PUBLIC_APP_URL", "https://farnovix.web.id")
+        .trim_end_matches('/')
+        .to_string();
     let email_from = env_or("EMAIL_FROM", "Farnovix <no-reply@farnovix.web.id>");
     let jwt = JwtConfig::from_env()?;
 
@@ -115,6 +125,8 @@ async fn main() -> anyhow::Result<()> {
         turnstile_secret,
         resend_api_key,
         google_client_id,
+        google_client_secret,
+        public_app_url,
         email_from,
         is_prod,
     };
@@ -156,6 +168,8 @@ mod tests {
             turnstile_secret: None,
             resend_api_key: None,
             google_client_id: None,
+            google_client_secret: None,
+            public_app_url: "https://farnovix.web.id".to_string(),
             email_from: "Farnovix <no-reply@farnovix.web.id>".to_string(),
             is_prod: false,
         }

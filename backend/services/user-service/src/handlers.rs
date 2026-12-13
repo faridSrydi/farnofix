@@ -43,6 +43,8 @@ pub struct AppState {
     pub turnstile_secret: Option<String>,
     pub resend_api_key: Option<String>,
     pub google_client_id: Option<String>,
+    pub google_client_secret: Option<String>,
+    pub public_app_url: String,
     pub email_from: String,
     pub is_prod: bool,
 }
@@ -804,6 +806,141 @@ fn parse_google_ctx_cookie(headers: &axum::http::HeaderMap) -> (Option<String>, 
         }
     }
     (None, None)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GoogleOAuthCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GoogleOAuthTokenResponse {
+    id_token: Option<String>,
+}
+
+/// Endpoint callback resmi Google OAuth 2.0 Authorization Code (`GET /api/v1/auth/google/redirect`).
+/// Dipakai oleh tombol custom Google (nol iframe, nol loncat, 100% stabil di Desktop & Mobile).
+pub async fn google_auth_oauth_callback(
+    State(state): State<AppState>,
+    Query(q): Query<GoogleOAuthCallbackQuery>,
+) -> Response {
+    let (mode_val, role_val) = match q.state.as_deref() {
+        Some(raw) => {
+            let mut segs = raw.splitn(2, ':');
+            (segs.next(), segs.next())
+        }
+        None => (None, None),
+    };
+    let target_page = if mode_val == Some("register") {
+        "/register"
+    } else {
+        "/login"
+    };
+    let role = match role_val {
+        Some("organizer") => Role::Organizer,
+        _ => Role::Customer,
+    };
+
+    if let Some(err_code) = q.error.as_deref().filter(|s| !s.is_empty()) {
+        let msg = if err_code == "access_denied" {
+            "Login Google dibatalkan."
+        } else {
+            "Autentikasi Google gagal. Silakan coba lagi."
+        };
+        return see_other_redirect(&format!("{target_page}#google_error={}", url_encode_fragment(msg)));
+    }
+
+    let Some(code) = q.code.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        return see_other_redirect(&format!(
+            "{target_page}#google_error={}",
+            url_encode_fragment("Kode otorisasi Google tidak ditemukan.")
+        ));
+    };
+
+    let (Some(client_id), Some(client_secret)) = (
+        state.google_client_id.as_deref(),
+        state.google_client_secret.as_deref(),
+    ) else {
+        return see_other_redirect(&format!(
+            "{target_page}#google_error={}",
+            url_encode_fragment("GOOGLE_CLIENT_ID atau GOOGLE_CLIENT_SECRET belum dikonfigurasi di server.")
+        ));
+    };
+
+    let redirect_uri = format!("{}/api/v1/auth/google/redirect", state.public_app_url);
+    let token_resp = match state
+        .http_client
+        .post("https://oauth2.googleapis.com/token")
+        .form(&[
+            ("code", code),
+            ("client_id", client_id),
+            ("client_secret", client_secret),
+            ("redirect_uri", redirect_uri.as_str()),
+            ("grant_type", "authorization_code"),
+        ])
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(error = %e, "gagal menukar authorization code Google");
+            return see_other_redirect(&format!(
+                "{target_page}#google_error={}",
+                url_encode_fragment("Gagal menghubungi server Google OAuth.")
+            ));
+        }
+    };
+
+    if !token_resp.status().is_success() {
+        let status = token_resp.status();
+        let body = token_resp.text().await.unwrap_or_default();
+        tracing::warn!(%status, %body, "Google OAuth token exchange ditolak");
+        return see_other_redirect(&format!(
+            "{target_page}#google_error={}",
+            url_encode_fragment("Verifikasi akun Google gagal atau sesi kadaluarsa. Silakan ulangi.")
+        ));
+    }
+
+    let token_data: GoogleOAuthTokenResponse = match token_resp.json().await {
+        Ok(d) => d,
+        Err(_) => {
+            return see_other_redirect(&format!(
+                "{target_page}#google_error={}",
+                url_encode_fragment("Respons token Google tidak valid.")
+            ));
+        }
+    };
+
+    let Some(id_token) = token_data.id_token.filter(|s| !s.trim().is_empty()) else {
+        return see_other_redirect(&format!(
+            "{target_page}#google_error={}",
+            url_encode_fragment("Google tidak mengembalikan ID token.")
+        ));
+    };
+
+    let req = GoogleAuthRequest {
+        email: None,
+        name: None,
+        role,
+        id_token: Some(id_token),
+    };
+
+    match complete_google_auth(&state, req).await {
+        Ok(auth) => see_other_redirect(&format!("{target_page}#google_jwt={}", url_encode_fragment(&auth.token))),
+        Err(err) => {
+            let msg = match err {
+                AppError::BadRequest(m)
+                | AppError::Unauthorized(m)
+                | AppError::Forbidden(m)
+                | AppError::Conflict(m)
+                | AppError::ServiceUnavailable(m) => m,
+                _ => "Gagal masuk dengan akun Google. Silakan coba lagi.".to_string(),
+            };
+            see_other_redirect(&format!("{target_page}#google_error={}", url_encode_fragment(&msg)))
+        }
+    }
 }
 
 /// Endpoint callback `ux_mode: 'redirect'` Google Identity Services untuk browser HP
