@@ -25,6 +25,27 @@ type FormValues = {
 };
 
 const FIELDS_PER_STEP: (keyof FormValues)[][] = [['ticketId', 'qty'], ['buyerName', 'buyerEmail', 'buyerPhone'], [], ['method'], ['agree']];
+const SAVED_PHONE_STORAGE_KEY = 'farnovix_saved_buyer_phone';
+
+function readSavedBuyerPhone(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(SAVED_PHONE_STORAGE_KEY)?.trim() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function saveBuyerPhone(phone: string) {
+  if (typeof window === 'undefined') return;
+  const cleaned = phone.trim();
+  if (!cleaned) return;
+  try {
+    window.localStorage.setItem(SAVED_PHONE_STORAGE_KEY, cleaned);
+  } catch {
+    // ignore storage quota / private mode errors
+  }
+}
 
 export default function Checkout() {
   const [params] = useSearchParams();
@@ -119,7 +140,7 @@ export default function Checkout() {
       qty: initialQty,
       buyerName: user?.name ?? '',
       buyerEmail: user?.email ?? '',
-      buyerPhone: '',
+      buyerPhone: readSavedBuyerPhone(),
       participantNames: [],
       method: 'qris',
       agree: false,
@@ -155,7 +176,12 @@ export default function Checkout() {
 
   const next = async () => {
     const ok = await trigger(FIELDS_PER_STEP[step]);
-    if (ok) setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    if (ok) {
+      if (step === 1) {
+        saveBuyerPhone(getValues('buyerPhone'));
+      }
+      setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    }
   };
 
   const applyVoucher = () => {
@@ -176,6 +202,7 @@ export default function Checkout() {
   const onSubmit = async (v: FormValues) => {
     if (step < STEPS.length - 1) return next();
     if (!ticket) return;
+    saveBuyerPhone(v.buyerPhone);
     setProcessing(true);
 
     const names = Array.from({ length: qty }, (_, i) =>
@@ -515,21 +542,15 @@ export default function Checkout() {
 
   return (
     <div className="container-x overflow-x-clip py-6 pb-28 sm:py-10 lg:pb-12">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
-        <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-brand-100 bg-brand-50/70 shadow-sm sm:h-12 sm:w-12">
-            <AnimatedCheckoutIcon name="checkout" className="h-7 w-7 sm:h-8 sm:w-8" />
-          </div>
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{tr('Checkout', 'Checkout')}</h1>
-            <p className="text-xs text-slate-500 sm:text-sm">
-              {tr('Complete your booking safely with instant QR E-Ticket delivery.', 'Selesaikan pemesanan dengan aman dan terima E-Ticket QR secara instan.')}
-            </p>
-          </div>
+      <div className="mb-5 flex items-center gap-3 sm:mb-6">
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-brand-100 bg-brand-50/70 shadow-sm sm:h-12 sm:w-12">
+          <AnimatedCheckoutIcon name="checkout" className="h-7 w-7 sm:h-8 sm:w-8" />
         </div>
-        <div className="hidden items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 sm:inline-flex">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-          <span>{tr('Encrypted & Quota Protected', 'Terenkripsi & Kuota Terjaga')}</span>
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{tr('Checkout', 'Checkout')}</h1>
+          <p className="text-xs text-slate-500 sm:text-sm">
+            {tr('Complete your booking safely with instant QR E-Ticket delivery.', 'Selesaikan pemesanan dengan aman dan terima E-Ticket QR secara instan.')}
+          </p>
         </div>
       </div>
       {!user && (
@@ -787,7 +808,7 @@ export default function Checkout() {
               {step < STEPS.length - 1 ? (
                 <Button type="button" onClick={next}>{tr('Continue', 'Lanjut')}</Button>
               ) : (
-                <Button type="submit" size="lg" loading={processing} icon={ShieldCheck}>
+                <Button type="submit" size="sm" className="!h-10 !px-5 !text-[13px]" loading={processing} icon={ShieldCheck}>
                   {processing ? tr('Processing...', 'Memproses...') : `${tr('Pay', 'Bayar')} ${formatPrice(total)}`}
                 </Button>
               )}
