@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -20,6 +21,185 @@ const DEMO_ROLES: { id: Role; label: string; email: string; name: string }[] = [
   { id: 'admin', label: 'Admin', email: 'admin@farnovix.id', name: 'Admin Farnovix' },
 ];
 
+/** Modal Verified beranimasi smooth saat OTP pendaftaran akun berhasil cocok. */
+function OtpVerifiedModal({
+  open,
+  userName,
+  email,
+  onContinue,
+}: {
+  open: boolean;
+  userName: string;
+  email: string;
+  onContinue: () => void;
+}) {
+  const { tr } = useI18n();
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      onContinue();
+    }, 1850);
+    return () => window.clearTimeout(timer);
+  }, [open, onContinue]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="otp-verified-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="otp-verified-title"
+        >
+          <motion.div
+            key="otp-verified-card"
+            initial={{ opacity: 0, scale: 0.88, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94, y: 8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="relative w-full max-w-sm overflow-hidden rounded-3xl border border-slate-200/80 bg-white px-7 pb-7 pt-8 text-center shadow-[0_28px_70px_-18px_rgba(15,23,42,0.35)]"
+          >
+            {/* Ambient radial glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-20 left-1/2 h-44 w-64 -translate-x-1/2 rounded-full bg-emerald-400/20 blur-3xl"
+            />
+
+            {/* Animated Verified Checkmark Badge */}
+            <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+              {/* Soft expanding pulse ring */}
+              <motion.span
+                aria-hidden="true"
+                initial={{ scale: 0.72, opacity: 0.65 }}
+                animate={{ scale: 1.42, opacity: 0 }}
+                transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute inset-2 rounded-full border-2 border-emerald-400"
+              />
+              {/* Second gentle pulse ring */}
+              <motion.span
+                aria-hidden="true"
+                initial={{ scale: 0.8, opacity: 0.45 }}
+                animate={{ scale: 1.24, opacity: 0 }}
+                transition={{ duration: 0.95, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute inset-2 rounded-full bg-emerald-400/25"
+              />
+
+              {/* Floating sparkle dots */}
+              {[
+                { x: -38, y: -26, delay: 0.22, size: 'h-2 w-2 bg-emerald-400' },
+                { x: 40, y: -22, delay: 0.28, size: 'h-2.5 w-2.5 bg-brand-500' },
+                { x: -34, y: 28, delay: 0.34, size: 'h-1.5 w-1.5 bg-sky-400' },
+                { x: 38, y: 24, delay: 0.3, size: 'h-2 w-2 bg-amber-400' },
+              ].map((dot, idx) => (
+                <motion.span
+                  key={idx}
+                  aria-hidden="true"
+                  initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                  animate={{ opacity: [0, 1, 0.85], scale: [0, 1.15, 1], x: dot.x, y: dot.y }}
+                  transition={{ duration: 0.55, delay: dot.delay, ease: 'easeOut' }}
+                  className={`absolute rounded-full ${dot.size}`}
+                />
+              ))}
+
+              {/* Main verified emblem */}
+              <motion.div
+                initial={{ scale: 0.5, rotate: -10 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 22, delay: 0.04 }}
+                className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 shadow-[0_14px_30px_-8px_rgba(16,185,129,0.55)]"
+              >
+                <svg viewBox="0 0 52 52" className="h-11 w-11" fill="none" aria-hidden="true">
+                  <motion.circle
+                    cx="26"
+                    cy="26"
+                    r="21"
+                    stroke="rgba(255,255,255,0.35)"
+                    strokeWidth="2.5"
+                    strokeDasharray="132"
+                    initial={{ strokeDashoffset: 132, opacity: 0 }}
+                    animate={{ strokeDashoffset: 0, opacity: 1 }}
+                    transition={{ duration: 0.45, ease: 'easeOut' }}
+                  />
+                  <motion.path
+                    d="M15.5 26.8L22.6 33.8L37 19.2"
+                    stroke="#FFFFFF"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray="36"
+                    initial={{ strokeDashoffset: 36 }}
+                    animate={{ strokeDashoffset: 0 }}
+                    transition={{ duration: 0.38, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                </svg>
+              </motion.div>
+            </div>
+
+            {/* Text Content */}
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: 0.22, ease: 'easeOut' }}
+              className="mt-4"
+            >
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 ring-1 ring-emerald-200/80">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {tr('OTP Verified', 'OTP Terverifikasi')}
+              </span>
+
+              <h3 id="otp-verified-title" className="mt-3 text-xl font-extrabold tracking-tight text-slate-900">
+                {tr('Account Verified!', 'Akun Terverifikasi!')}
+              </h3>
+
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+                {tr(
+                  `Welcome, ${userName}! Your Farnovix account is active and ready to use.`,
+                  `Selamat datang, ${userName}! Akun Farnovix kamu sudah aktif dan siap digunakan.`,
+                )}
+              </p>
+
+              <div className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                <span className="truncate">{email}</span>
+              </div>
+            </motion.div>
+
+            {/* Smooth auto-redirect progress bar */}
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, delay: 0.3, ease: 'easeOut' }}
+              className="mt-6 space-y-2"
+            >
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <motion.div
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ duration: 1.8, ease: 'linear' }}
+                  style={{ transformOrigin: '0% 50%' }}
+                  className="h-full w-full rounded-full bg-gradient-to-r from-emerald-500 to-brand-600"
+                />
+              </div>
+              <p className="text-xs font-medium text-slate-400">
+                {tr('Redirecting to your dashboard...', 'Mengalihkan ke dashboard kamu...')}
+              </p>
+            </motion.div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
 /** Panel Verifikasi 6-Digit Email OTP (auto-advance, paste 6 angka, countdown kirim ulang 60 detik). */
 function OtpVerifyPanel({
   challenge,
@@ -32,13 +212,21 @@ function OtpVerifyPanel({
   onBack: () => void;
   onUpdateChallenge: (next: AuthOtpChallengeResponse) => void;
 }) {
-  const { lang, tr } = useI18n();
+  const { tr } = useI18n();
   const notify = useAppStore((s) => s.notify);
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(challenge.resendAfterSeconds || 60);
+  const [verifiedSession, setVerifiedSession] = useState<{ user: SessionUser; token: string } | null>(null);
   const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+  const completedRef = useRef(false);
+
+  const handleVerifiedContinue = useCallback(() => {
+    if (!verifiedSession || completedRef.current) return;
+    completedRef.current = true;
+    onVerified(verifiedSession.user, verifiedSession.token);
+  }, [verifiedSession, onVerified]);
 
   useEffect(() => {
     inputsRef.current[0]?.focus();
@@ -53,7 +241,7 @@ function OtpVerifyPanel({
   }, [cooldown]);
 
   const submitCode = async (code: string) => {
-    if (code.length !== 6 || verifying) return;
+    if (code.length !== 6 || verifying || verifiedSession) return;
     setVerifying(true);
     try {
       const res = await api.auth.verifyOtp({
@@ -61,6 +249,11 @@ function OtpVerifyPanel({
         code,
         purpose: challenge.purpose,
       });
+      if (challenge.purpose === 'register') {
+        completedRef.current = false;
+        setVerifiedSession({ user: res.user, token: res.token });
+        return;
+      }
       onVerified(res.user, res.token);
     } catch (err) {
       const msg =
@@ -158,9 +351,9 @@ function OtpVerifyPanel({
   return (
     <motion.div
       key="otp-verify-step"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
       className="space-y-5"
     >
       <div className="rounded-xl border border-brand-100 bg-brand-50/70 p-4 text-center">
@@ -211,29 +404,46 @@ function OtpVerifyPanel({
             autoComplete={idx === 0 ? 'one-time-code' : 'off'}
             maxLength={6}
             value={digit}
+            disabled={verifying || Boolean(verifiedSession)}
             onChange={(e) => handleDigitChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             onPaste={handlePaste}
             aria-label={`OTP digit ${idx + 1}`}
-            className="h-12 w-full rounded-xl border border-slate-300 bg-white text-center font-mono text-lg font-extrabold text-slate-900 transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:h-[52px] sm:text-xl"
+            className={`h-12 w-full rounded-xl border text-center font-mono text-lg font-extrabold transition focus:outline-none focus:ring-2 sm:h-[52px] sm:text-xl ${
+              verifiedSession
+                ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-2 ring-emerald-200/70'
+                : 'border-slate-300 bg-white text-slate-900 focus:border-brand-600 focus:ring-brand-200'
+            }`}
           />
         ))}
       </div>
 
       <button
         type="button"
-        disabled={fullCode.length !== 6 || verifying}
+        disabled={fullCode.length !== 6 || verifying || Boolean(verifiedSession)}
         onClick={() => void submitCode(fullCode)}
-        className="flex h-11 w-full items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.99] disabled:opacity-60"
+        className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white transition active:scale-[0.99] disabled:opacity-60 ${
+          verifiedSession ? 'bg-emerald-600' : 'bg-brand-600 hover:bg-brand-700'
+        }`}
       >
-        {verifying ? tr('Verifying...', 'Memverifikasi...') : tr('Verify & Continue', 'Verifikasi & Lanjutkan')}
+        {verifiedSession ? (
+          <>
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{tr('Verified!', 'Terverifikasi!')}</span>
+          </>
+        ) : verifying ? (
+          tr('Verifying...', 'Memverifikasi...')
+        ) : (
+          tr('Verify & Continue', 'Verifikasi & Lanjutkan')
+        )}
       </button>
 
       <div className="flex items-center justify-between gap-2 pt-1 text-xs">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1 font-medium text-slate-500 transition hover:text-slate-900"
+          disabled={Boolean(verifiedSession)}
+          className="inline-flex items-center gap-1 font-medium text-slate-500 transition hover:text-slate-900 disabled:opacity-50"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>{tr('Change email', 'Ganti email')}</span>
@@ -241,7 +451,7 @@ function OtpVerifyPanel({
 
         <button
           type="button"
-          disabled={cooldown > 0 || resending}
+          disabled={cooldown > 0 || resending || Boolean(verifiedSession)}
           onClick={() => void handleResend()}
           className="inline-flex items-center gap-1 font-semibold text-brand-600 transition hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
         >
@@ -253,6 +463,13 @@ function OtpVerifyPanel({
           </span>
         </button>
       </div>
+
+      <OtpVerifiedModal
+        open={Boolean(verifiedSession)}
+        userName={verifiedSession?.user.name ?? ''}
+        email={challenge.email}
+        onContinue={handleVerifiedContinue}
+      />
     </motion.div>
   );
 }
@@ -281,16 +498,13 @@ function AuthShell({
       <main className="mx-auto flex w-full max-w-[1000px] flex-1 items-center justify-center px-4 pb-12 pt-2 md:px-8">
         <div className="grid w-full items-center gap-10 lg:grid-cols-[1fr_420px] lg:gap-14">
           {/* Left: Matching Farnovix F Mascot */}
-          <motion.div
-            initial={{ opacity: 0, x: -16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.38, ease: 'easeOut' }}
-            className="hidden flex-col items-center text-center lg:flex"
-          >
+          <div className="hidden flex-col items-center text-center lg:flex">
             <img
               src="/icons/auth-mascot-farnovix.svg?v=2"
               alt="Farnovix Mascot"
-              className="w-full max-w-[420px] select-none object-contain"
+              width={520}
+              height={440}
+              className="aspect-[520/440] w-full max-w-[420px] select-none object-contain"
             />
             <h2 className="mt-2 text-xl font-extrabold tracking-tight text-[#11224E]">
               {tr('Never miss your favorite live moments', 'Jangan lewatkan momen seru favoritmu')}
@@ -301,23 +515,18 @@ function AuthShell({
                 'Masuk atau daftar akun untuk pesan tiket lebih cepat, simpan e-ticket QR di satu tempat, atau selenggarakan event sendiri.',
               )}
             </p>
-          </motion.div>
+          </div>
 
           {/* Right: Login / Register Card */}
           <div className="mx-auto w-full max-w-[420px]">
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
-              className="w-full rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft sm:p-8"
-            >
+            <div className="w-full rounded-2xl border border-slate-200/90 bg-white p-6 shadow-soft sm:p-8">
               <div className="text-center">
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
                 {subtitle && <p className="mt-1.5 text-sm text-slate-500">{subtitle}</p>}
               </div>
 
               <div className="mt-6">{children}</div>
-            </motion.div>
+            </div>
 
             {footer && <div className="mt-5 w-full">{footer}</div>}
           </div>
@@ -507,7 +716,7 @@ export function Login() {
               disabled={isSubmitting || (hasTurnstile && !turnstileToken)}
               className="flex h-11 w-full items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.99] disabled:opacity-60"
             >
-              {isSubmitting ? tr('Sending OTP...', 'Mengirim OTP...') : tr('Sign in', 'Masuk')}
+              {isSubmitting ? tr('Signing in...', 'Masuk...') : tr('Sign in', 'Masuk')}
             </button>
           </form>
 
@@ -701,10 +910,10 @@ export function Register() {
               {showCredentials && (
                 <motion.div
                   key="register-credentials"
-                  initial={{ opacity: 0, height: 0, y: -6 }}
-                  animate={{ opacity: 1, height: 'auto', y: 0 }}
-                  exit={{ opacity: 0, height: 0, y: -6 }}
-                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
                   className="space-y-4 overflow-hidden"
                 >
                   <Field label="Email" error={errors.email?.message} htmlFor="reg-email">

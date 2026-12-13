@@ -30,6 +30,7 @@ pub fn build_router(state: AppState, jwt: JwtConfig) -> Router {
         .route("/bookings", post(handlers::create_booking))
         .route("/bookings/mine", get(handlers::list_my_bookings))
         .route("/bookings/lookup/:order_code", get(handlers::lookup_booking_by_code))
+        .route("/bookings/:order_code/cancel", post(handlers::cancel_booking))
         .route("/bookings/organizer", get(handlers::list_organizer_bookings))
         .route("/bookings/admin", get(handlers::list_organizer_bookings))
         .route("/bookings/quota/:ticket_category_id", get(handlers::get_quota_status))

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import PublicLayout from './layouts/PublicLayout';
@@ -33,6 +33,8 @@ import { AdminRevenue, AdminReports, AdminSettings } from './pages/admin/AdminFi
 import AdminMediaPage from './pages/admin/AdminMediaPage';
 import AdminBlogPage from './pages/admin/AdminBlogPage';
 import AdminAuditLogPage from './pages/admin/AdminAuditLogPage';
+
+const AdminArchitecturePage = lazy(() => import('./pages/admin/AdminArchitecturePage'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -138,7 +140,26 @@ export default function App() {
           <Route path="reports" element={<AdminReports />} />
           <Route path="audit-logs" element={<AdminAuditLogPage />} />
           <Route path="settings" element={<AdminSettings />} />
+          <Route path="arct" element={<Navigate to="/arct" replace />} />
         </Route>
+
+        {/* Standalone 3D Live System Architecture Presentation Room (Admin only, no sidebar/header) */}
+        <Route
+          path="/arct"
+          element={
+            <RequireRole role="admin">
+              <Suspense
+                fallback={
+                  <div className="flex h-screen w-screen items-center justify-center bg-[#040814] text-sm font-medium text-sky-300">
+                    Loading 3D Architecture Studio...
+                  </div>
+                }
+              >
+                <AdminArchitecturePage />
+              </Suspense>
+            </RequireRole>
+          }
+        />
 
         {/* Standalone 404 page without main Navbar or Footer */}
         <Route path="/404" element={<NotFound />} />

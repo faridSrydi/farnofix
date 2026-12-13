@@ -385,7 +385,7 @@ function OrganizerCtaBanner() {
           </div>
 
           <Link
-            to="/organizer/create-event"
+            to="/creator"
             className="relative z-20 inline-flex shrink-0 items-center gap-2 self-start rounded-full bg-white px-6 py-3 text-sm font-semibold text-brand-800 shadow-md transition hover:bg-brand-50 md:self-center"
           >
             {tr('Create event now', 'Buat event sekarang')} <ArrowUpRight className="h-4 w-4" />

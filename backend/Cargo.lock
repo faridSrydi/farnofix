@@ -97,9 +97,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "chrono",
  "dotenvy",
  "farnovix-common",
  "reqwest",
+ "serde",
  "serde_json",
  "tokio",
  "tower",

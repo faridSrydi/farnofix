@@ -472,6 +472,80 @@ pub async fn list_my_bookings(
     Ok(ok(hydrate_bookings(&state.pool, rows, &state.booking_hmac_secret).await?))
 }
 
+/// Membatalkan booking berstatus `pending` dan langsung melepas kuota tiket yang ditahan.
+pub async fn cancel_booking(
+    State(state): State<AppState>,
+    OptionalAuthUser(claims): OptionalAuthUser,
+    Path(order_code): Path<String>,
+) -> AppResult<impl IntoResponse> {
+    let code = order_code.trim().to_uppercase();
+    let row: Option<(Uuid, Option<Uuid>, String, Uuid, i32, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, user_id, buyer_email, ticket_category_id, qty, status, voucher_code
+           FROM bookings
+          WHERE UPPER(order_code) = $1",
+    )
+    .bind(&code)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    let Some((booking_id, owner_id, buyer_email, tc_id, qty, status, voucher_code)) = row else {
+        return Err(AppError::not_found("Pesanan tidak ditemukan"));
+    };
+
+    if let Some(ref c) = claims {
+        let is_owner = owner_id == Some(c.user_id()) || buyer_email.eq_ignore_ascii_case(&c.email);
+        if !is_owner && c.role != Role::Admin {
+            return Err(AppError::forbidden("Kamu tidak memiliki akses membatalkan pesanan ini"));
+        }
+    }
+
+    if status == "cancelled" || status == "expired" {
+        return Ok(ok(serde_json::json!({ "orderCode": code, "status": status })));
+    }
+    if status != "pending" {
+        return Err(AppError::bad_request(
+            "Hanya pesanan berstatus menunggu pembayaran (pending) yang dapat dibatalkan.",
+        ));
+    }
+
+    let mut tx = state.pool.begin().await?;
+    let updated: Option<(Uuid,)> = sqlx::query_as(
+        "UPDATE bookings
+            SET status = 'cancelled', updated_at = now()
+          WHERE id = $1 AND status = 'pending'
+          RETURNING id",
+    )
+    .bind(booking_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    if updated.is_some() {
+        sqlx::query(
+            "UPDATE ticket_quotas
+                SET reserved = GREATEST(0, reserved - $2), updated_at = now()
+              WHERE ticket_category_id = $1",
+        )
+        .bind(tc_id)
+        .bind(qty)
+        .execute(&mut *tx)
+        .await?;
+
+        if let Some(ref vcode) = voucher_code {
+            sqlx::query(
+                "UPDATE vouchers
+                    SET used = GREATEST(0, used - 1), updated_at = now()
+                  WHERE UPPER(code) = UPPER($1)",
+            )
+            .bind(vcode)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    tx.commit().await?;
+    Ok(ok(serde_json::json!({ "orderCode": code, "status": "cancelled" })))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct LookupQuery {
     pub email: Option<String>,

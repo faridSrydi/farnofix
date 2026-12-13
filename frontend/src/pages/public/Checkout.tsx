@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, Clock, Copy, CreditCard, ExternalLink, Landmark, QrCode, Wallet, Ticket, Tag, ShieldCheck, Loader2, Info, Minus, Plus } from 'lucide-react';
+import { CheckCircle2, Clock, Copy, CreditCard, ExternalLink, Landmark, QrCode, Wallet, Ticket, Tag, ShieldCheck, Loader2, Info, Minus, Plus, XCircle } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { api, ApiError, newIdempotencyKey } from '../../lib/api';
+import { openMidtransSnap } from '../../lib/midtrans';
 import { useI18n } from '../../lib/i18n';
 import type { Attendee, Transaction, Voucher } from '../../types';
 import { activeTickets } from '../../utils';
@@ -33,6 +34,7 @@ export default function Checkout() {
   const vouchers = useAppStore((s) => s.vouchers);
   const serviceFeePerTicket = useAppStore((s) => s.platformSettings.serviceFeePerTicket);
   const placeOrder = useAppStore((s) => s.placeOrder);
+  const hydrateFromApi = useAppStore((s) => s.hydrateFromApi);
   const upsertVoucher = useAppStore((s) => s.upsertVoucher);
   const notify = useAppStore((s) => s.notify);
   const { tr, formatDate, formatPrice } = useI18n();
@@ -57,6 +59,8 @@ export default function Checkout() {
   const [step, setStep] = useState(0);
   const [processing, setProcessing] = useState(false);
   const [settling, setSettling] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [openingSnap, setOpeningSnap] = useState(false);
   const [pendingTx, setPendingTx] = useState<Transaction | null>(null);
   const [order, setOrder] = useState<Transaction | null>(null);
   const [issuedQr, setIssuedQr] = useState<string | null>(null);
@@ -91,6 +95,10 @@ export default function Checkout() {
           setPendingTx(null);
           setOrder(settled);
           notify('success', tr('Payment confirmed via Midtrans webhook. Your e-ticket is ready!', 'Pembayaran terkonfirmasi via webhook Midtrans. E-ticket siap!'));
+        } else if (pay.status === 'cancelled' || pay.status === 'expired' || pay.status === 'failed') {
+          setPendingTx(null);
+          void hydrateFromApi();
+          notify('info', tr('This pending order has been cancelled or expired.', 'Pesanan pending ini telah dibatalkan atau kadaluarsa.'));
         }
       } catch {
         // ignore transient poll errors
@@ -242,7 +250,12 @@ export default function Checkout() {
           notify('success', tr('Free order confirmed instantly! Your e-ticket is ready.', 'Pesanan gratis langsung terkonfirmasi! E-ticket siap.'));
         } else {
           setPendingTx(tx);
-          notify('info', tr('Ticket quota held! Complete your payment before the timer expires.', 'Kuota tiket berhasil ditahan! Selesaikan pembayaran sebelum waktu habis.'));
+          void hydrateFromApi();
+          if (tx.provider === 'midtrans' && (tx.snapToken || tx.paymentUrl)) {
+            void launchSnapPopup(tx);
+          } else {
+            notify('info', tr('Ticket quota held! Complete your payment before the timer expires.', 'Kuota tiket berhasil ditahan! Selesaikan pembayaran sebelum waktu habis.'));
+          }
         }
         setProcessing(false);
         return;
@@ -284,6 +297,67 @@ export default function Checkout() {
     setOrder(tx);
     setProcessing(false);
     notify('success', tr('Payment successful (simulation). Your e-ticket is ready.', 'Pembayaran berhasil (simulasi). E-ticket sudah tersedia.'));
+  };
+
+  const launchSnapPopup = async (target: Transaction) => {
+    setOpeningSnap(true);
+    try {
+      await openMidtransSnap(
+        target.snapToken,
+        {
+          onSuccess: async () => {
+            notify('info', tr('Payment received! Verifying your e-ticket...', 'Pembayaran diterima! Memverifikasi e-ticket kamu...'));
+            try {
+              const pay = await api.payments.getByOrder(target.code);
+              if (pay.status === 'paid') {
+                const tickets = await api.tickets.byOrder(target.code).catch(() => []);
+                const settled: Transaction = { ...target, status: 'paid' };
+                placeOrder(settled, tickets);
+                setIssuedQr(tickets[0]?.qrPayload ?? tickets[0]?.ticketCode ?? settled.code);
+                setPendingTx(null);
+                setOrder(settled);
+                notify('success', tr('Payment confirmed! Your QR e-ticket is ready.', 'Pembayaran lunas! E-ticket QR kamu sudah siap.'));
+                return;
+              }
+            } catch {
+              // polling will pick it up automatically
+            }
+          },
+          onPending: () => {
+            notify('info', tr('Waiting for payment completion. You can reopen the payment page anytime before the timer expires.', 'Menunggu penyelesaian pembayaran. Kamu bisa buka ulang halaman pembayaran kapan saja sebelum waktu habis.'));
+          },
+          onError: () => {
+            notify('error', tr('Payment failed or was declined. Try opening the payment page again or cancel the order.', 'Pembayaran gagal atau ditolak. Coba buka halaman pembayaran lagi atau batalkan pesanan.'));
+          },
+          onClose: () => {
+            notify('info', tr('Payment popup closed. Click "Open Payment Page" to continue or cancel this order.', 'Popup pembayaran ditutup. Klik "Buka Halaman Pembayaran" untuk melanjutkan atau batalkan pesanan.'));
+          },
+        },
+        target.paymentUrl,
+      );
+    } finally {
+      setOpeningSnap(false);
+    }
+  };
+
+  const handleCancelPendingOrder = async () => {
+    if (!pendingTx || cancelling) return;
+    setCancelling(true);
+    try {
+      await Promise.allSettled([
+        api.bookings.cancel(pendingTx.code),
+        api.payments.cancel(pendingTx.code),
+      ]);
+      window.snap?.hide?.();
+      setPendingTx(null);
+      idempotencyKeyRef.current = newIdempotencyKey('ord');
+      void hydrateFromApi();
+      notify('info', tr(`Order ${pendingTx.code} has been cancelled and ticket quota released.`, `Pesanan ${pendingTx.code} dibatalkan dan kuota tiket dilepas kembali.`));
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : tr('Failed to cancel order.', 'Gagal membatalkan pesanan.'));
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const triggerMockSettlement = async () => {
@@ -347,16 +421,30 @@ export default function Checkout() {
               </div>
             )}
 
-            {pendingTx.provider === 'midtrans' && pendingTx.paymentUrl && (
-              <a
-                href={pendingTx.paymentUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700"
-              >
-                <ExternalLink className="h-4 w-4" />
-                <span>{tr('Open Midtrans Snap Payment Page', 'Buka Halaman Bayar Midtrans Snap')}</span>
-              </a>
+            {pendingTx.provider === 'midtrans' && (pendingTx.snapToken || pendingTx.paymentUrl) && (
+              <div className="space-y-2.5">
+                <Button
+                  full
+                  size="lg"
+                  loading={openingSnap}
+                  icon={CreditCard}
+                  className="!bg-brand-600 hover:!bg-brand-700"
+                  onClick={() => void launchSnapPopup(pendingTx)}
+                >
+                  {tr('Open Payment Page', 'Buka Halaman Pembayaran')}
+                </Button>
+                {pendingTx.paymentUrl && (
+                  <a
+                    href={pendingTx.paymentUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>{tr('Open in new tab (fallback)', 'Buka di tab baru (cadangan)')}</span>
+                  </a>
+                )}
+              </div>
             )}
 
             {pendingTx.provider === 'mock' && (
@@ -366,6 +454,17 @@ export default function Checkout() {
                   : tr('Confirm Payment Now (Midtrans Webhook Simulation)', 'Konfirmasi Bayar Sekarang (Simulasi Webhook Midtrans)')}
               </Button>
             )}
+
+            <Button
+              full
+              variant="outline"
+              icon={XCircle}
+              loading={cancelling}
+              onClick={() => void handleCancelPendingOrder()}
+              className="!border-rose-200 !text-rose-600 hover:!bg-rose-50"
+            >
+              {cancelling ? tr('Cancelling...', 'Membatalkan...') : tr('Cancel Order', 'Batalkan Pesanan')}
+            </Button>
 
             <p className="rounded-xl bg-sky-50 p-3 text-xs text-sky-900">
               {tr(

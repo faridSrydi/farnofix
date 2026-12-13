@@ -1,11 +1,13 @@
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+mod architecture;
+
+use std::{net::SocketAddr, sync::Arc, time::{Duration, Instant}};
 
 use axum::{
     body::{to_bytes, Body},
     extract::{Request, State},
     http::{header, HeaderName, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use farnovix_common::{
@@ -40,6 +42,7 @@ pub struct GatewayState {
     pub health_client: reqwest::Client,
     pub upstreams: Arc<Upstreams>,
     pub jwt: JwtConfig,
+    pub monitor: Arc<architecture::ArchitectureMonitor>,
 }
 
 /// Pure routing table: maps `/api/v1/<rest>` → `(service_name, base_url, downstream_path)`.
@@ -225,10 +228,21 @@ async fn proxy_handler(State(state): State<GatewayState>, req: Request) -> Respo
         builder = builder.body(body_bytes);
     }
 
+    let started = Instant::now();
     let upstream_resp = match builder.send().await {
         Ok(r) => r,
         Err(err) => {
             tracing::warn!(service = service_name, path = %path, error = %err, "upstream unavailable");
+            state
+                .monitor
+                .record_request(
+                    method.as_str(),
+                    &path,
+                    service_name,
+                    StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+                    started.elapsed().as_millis() as u64,
+                )
+                .await;
             return json_error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "SERVICE_UNAVAILABLE",
@@ -250,6 +264,16 @@ async fn proxy_handler(State(state): State<GatewayState>, req: Request) -> Respo
         Ok(b) => b,
         Err(err) => {
             tracing::warn!(service = service_name, error = %err, "gagal membaca body upstream");
+            state
+                .monitor
+                .record_request(
+                    method.as_str(),
+                    &path,
+                    service_name,
+                    StatusCode::BAD_GATEWAY.as_u16(),
+                    started.elapsed().as_millis() as u64,
+                )
+                .await;
             return json_error(
                 StatusCode::BAD_GATEWAY,
                 "BAD_GATEWAY",
@@ -258,6 +282,17 @@ async fn proxy_handler(State(state): State<GatewayState>, req: Request) -> Respo
             );
         }
     };
+
+    state
+        .monitor
+        .record_request(
+            method.as_str(),
+            &path,
+            service_name,
+            status.as_u16(),
+            started.elapsed().as_millis() as u64,
+        )
+        .await;
 
     let mut builder = Response::builder().status(status);
     if let Some(ct) = content_type {
@@ -307,6 +342,11 @@ pub fn build_router(state: GatewayState, max_concurrency: usize, allowed_origins
         .route("/health", get(|| async { health_response("api-gateway") }))
         .route("/health/live", get(|| async { health_response("api-gateway") }))
         .route("/api/v1/health/services", get(health_services))
+        .route("/api/v1/admin/architecture/telemetry", get(architecture::get_telemetry))
+        .route(
+            "/api/v1/admin/architecture/services/:service/:action",
+            post(architecture::control_service),
+        )
         .fallback(proxy_handler)
         .with_state(state)
         .layer(ConcurrencyLimitLayer::new(max_concurrency))
@@ -352,6 +392,7 @@ async fn main() -> anyhow::Result<()> {
         health_client,
         upstreams: Arc::new(upstreams),
         jwt,
+        monitor: architecture::ArchitectureMonitor::new(),
     };
 
     let app = build_router(state, max_concurrency, &allowed_origins);
@@ -393,6 +434,7 @@ mod tests {
                 .unwrap(),
             upstreams: Arc::new(sample_upstreams()),
             jwt: JwtConfig::new("test_secret_key_for_api_gateway_unit_tests_999", 3600).unwrap(),
+            monitor: architecture::ArchitectureMonitor::new(),
         };
         build_router(state, 128, "https://farnovix-v2.vercel.app")
     }

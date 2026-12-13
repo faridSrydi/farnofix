@@ -34,6 +34,7 @@ pub fn build_router(state: AppState, jwt: JwtConfig) -> Router {
         .route("/payments/charge", post(handlers::create_charge))
         .route("/payments/webhook/midtrans", post(handlers::midtrans_webhook))
         .route("/payments/:order_code", get(handlers::get_payment_by_order))
+        .route("/payments/:order_code/cancel", post(handlers::cancel_payment))
         .route("/payments/:order_code/simulate-pay", post(handlers::simulate_mock_pay))
         // Refunds
         .route("/refunds", get(handlers::list_refunds))

@@ -375,6 +375,10 @@ export const api = {
     ) => request<ApiBooking>('/bookings', { method: 'POST', body, idempotencyKey }),
     mine: () => request<ApiBooking[]>('/bookings/mine'),
     lookup: (orderCode: string) => request<ApiBooking>(`/bookings/lookup/${encodeURIComponent(orderCode)}`),
+    cancel: (orderCode: string) =>
+      request<{ orderCode: string; status: string }>(`/bookings/${encodeURIComponent(orderCode)}/cancel`, {
+        method: 'POST',
+      }),
     listVouchers: () => request<Voucher[]>('/vouchers'),
     createVoucher: (body: { code: string; type: 'percent' | 'flat'; value: number; quota: number; eventId?: string | null }) =>
       request<Voucher>('/vouchers', { method: 'POST', body }),
@@ -407,8 +411,12 @@ export const api = {
         paymentSignature: string;
       },
       idempotencyKey: string,
-    ) => request<ApiPayment>('/payments/charge', { method: 'POST', body, idempotencyKey }),
+    ) => request<ApiPayment>('/payments/charge', { method: 'POST', body, idempotencyKey, timeoutMs: 12000 }),
     getByOrder: (orderCode: string) => request<ApiPayment>(`/payments/${encodeURIComponent(orderCode)}`),
+    cancel: (orderCode: string) =>
+      request<{ orderCode: string; status: string }>(`/payments/${encodeURIComponent(orderCode)}/cancel`, {
+        method: 'POST',
+      }),
     simulatePay: (orderCode: string) =>
       request<{ orderCode: string; status: string }>(`/payments/${encodeURIComponent(orderCode)}/simulate-pay`, {
         method: 'POST',
@@ -519,4 +527,76 @@ export const api = {
     toggle: (id: string) => request<{ id: string; published: boolean }>(`/admin/blog/${id}/toggle`, { method: 'PATCH' }),
     remove: (id: string) => request<{ deleted: string }>(`/admin/blog/${id}`, { method: 'DELETE' }),
   },
+  architecture: {
+    telemetry: () =>
+      request<ArchitectureTelemetryResponse>('/admin/architecture/telemetry', { timeoutMs: 8000 }),
+    controlService: (service: string, action: 'start' | 'stop' | 'restart') =>
+      request<{ service: string; action: string; status: string; latencyMs?: number | null }>(
+        `/admin/architecture/services/${encodeURIComponent(service)}/${action}`,
+        { method: 'POST', timeoutMs: 12000 },
+      ),
+  },
 };
+
+export interface ArchitectureSystemMetrics {
+  hostname: string;
+  os: string;
+  cpuCores: number;
+  cpuUsagePercent: number;
+  memoryUsedMb: number;
+  memoryTotalMb: number;
+  memoryUsagePercent: number;
+  diskUsedGb: number;
+  diskTotalGb: number;
+  diskUsagePercent: number;
+  uptimeSeconds: number;
+  loadAvg?: string | null;
+}
+
+export interface ArchitectureServiceTelemetry {
+  name: string;
+  port: number;
+  status: 'ok' | 'degraded' | 'down';
+  latencyMs?: number | null;
+  pid?: number | null;
+  memoryMb?: number | null;
+  controllable: boolean;
+  requestsTotal: number;
+  errorsTotal: number;
+}
+
+export interface ArchitectureInfraTelemetry {
+  name: string;
+  label: string;
+  port: number;
+  status: 'ok' | 'down';
+  latencyMs?: number | null;
+  detail: string;
+}
+
+export interface ArchitectureLiveTrace {
+  id: string;
+  timestamp: string;
+  method: string;
+  path: string;
+  service: string;
+  status: number;
+  latencyMs: number;
+  flowKey: string;
+  label: string;
+  nodes: string[];
+}
+
+export interface ArchitectureTelemetryResponse {
+  timestamp: string;
+  system: ArchitectureSystemMetrics;
+  gatewayUptimeSeconds: number;
+  traffic: {
+    totalRequests: number;
+    totalErrors: number;
+    requestsPerMinute: number;
+  };
+  services: ArchitectureServiceTelemetry[];
+  infrastructure: ArchitectureInfraTelemetry[];
+  recentTraces: ArchitectureLiveTrace[];
+}

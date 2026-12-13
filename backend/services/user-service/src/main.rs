@@ -74,6 +74,10 @@ async fn main() -> anyhow::Result<()> {
     let allow_mock_google =
         env_or("ALLOW_MOCK_GOOGLE_AUTH", if is_prod { "false" } else { "true" }) == "true";
     let email_otp_enabled = env_or("EMAIL_OTP_ENABLED", "true") != "false";
+    let login_otp_enabled = std::env::var("LOGIN_OTP")
+        .or_else(|_| std::env::var("login_otp"))
+        .map(|v| v.trim().eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
     let turnstile_secret = std::env::var("TURNSTILE_SECRET_KEY")
         .ok()
         .map(|s| s.trim().to_string())
@@ -106,6 +110,7 @@ async fn main() -> anyhow::Result<()> {
         http_client,
         allow_mock_google,
         email_otp_enabled,
+        login_otp_enabled,
         turnstile_secret,
         resend_api_key,
         google_client_id,
@@ -115,7 +120,12 @@ async fn main() -> anyhow::Result<()> {
 
     let app = build_router(state);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
-    tracing::info!("user-service listening on http://{}", addr);
+    tracing::info!(
+        email_otp_enabled,
+        login_otp_enabled,
+        "user-service listening on http://{}",
+        addr
+    );
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
@@ -141,6 +151,7 @@ mod tests {
             http_client: reqwest::Client::new(),
             allow_mock_google: false,
             email_otp_enabled: true,
+            login_otp_enabled: false,
             turnstile_secret: None,
             resend_api_key: None,
             google_client_id: None,

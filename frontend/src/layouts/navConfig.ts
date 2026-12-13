@@ -1,6 +1,6 @@
 import {
   ArrowDownToLine, BadgePercent, BarChart3, BookOpen, Briefcase, CalendarDays, CircleDollarSign, ClipboardCheck,
-  FileBarChart, Gift, History, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Receipt, ScrollText, Settings,
+  FileBarChart, Gift, History, Image as ImageIcon, LayoutDashboard, ListChecks, LogOut, Network, Receipt, ScrollText, Settings,
   ShieldCheck, Tags, Ticket, UserCog, Users, Wallet, ScanLine, UserCircle2, Undo2, UsersRound,
   type LucideIcon,
 } from 'lucide-react';
@@ -74,6 +74,7 @@ export const ADMIN_NAV: DashboardConfig = {
     { to: '/admin/withdrawals', label: 'Withdrawals', labelId: 'Pencairan Dana', icon: Wallet },
     { to: '/admin/reports', label: 'Reports & Analytics', labelId: 'Laporan & Analitik', icon: FileBarChart },
     { to: '/admin/audit-logs', label: 'Audit Log', labelId: 'Audit Log', icon: ScrollText },
+    { to: '/arct', label: 'Architecture 3D', labelId: 'Arsitektur 3D', icon: Network },
     { to: '/admin/settings', label: 'Platform Settings', labelId: 'Pengaturan Platform', icon: ShieldCheck },
     { label: 'Sign Out', labelId: 'Keluar', icon: LogOut, logout: true },
   ],

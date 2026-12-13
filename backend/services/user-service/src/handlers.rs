@@ -39,6 +39,7 @@ pub struct AppState {
     pub http_client: reqwest::Client,
     pub allow_mock_google: bool,
     pub email_otp_enabled: bool,
+    pub login_otp_enabled: bool,
     pub turnstile_secret: Option<String>,
     pub resend_api_key: Option<String>,
     pub google_client_id: Option<String>,
@@ -450,7 +451,7 @@ pub async fn login(
         return Err(AppError::unauthorized("Email atau password salah"));
     }
 
-    if state.email_otp_enabled {
+    if state.email_otp_enabled && state.login_otp_enabled {
         let challenge = issue_email_otp(&state, user_id, &email, &name, "login").await?;
         return Ok(ok(challenge).into_response());
     }

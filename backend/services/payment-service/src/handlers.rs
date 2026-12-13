@@ -595,6 +595,53 @@ pub async fn get_payment_by_order(
     Ok(ok(load_payment_by_order(&state.pool, &order_code).await?))
 }
 
+/// Membatalkan pembayaran berstatus `pending` saat pembeli menekan tombol Cancel Order.
+pub async fn cancel_payment(
+    State(state): State<AppState>,
+    OptionalAuthUser(claims): OptionalAuthUser,
+    Path(order_code): Path<String>,
+) -> AppResult<impl IntoResponse> {
+    let code = order_code.trim().to_uppercase();
+    let row: Option<(Uuid, Option<Uuid>, String, String)> = sqlx::query_as(
+        "SELECT id, owner_user_id, buyer_email, status
+           FROM payments
+          WHERE UPPER(order_code) = $1",
+    )
+    .bind(&code)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    let Some((pay_id, owner_id, buyer_email, status)) = row else {
+        return Ok(ok(serde_json::json!({ "orderCode": code, "status": "cancelled" })));
+    };
+
+    if let Some(ref c) = claims {
+        let is_owner = owner_id == Some(c.user_id()) || buyer_email.eq_ignore_ascii_case(&c.email);
+        if !is_owner && c.role != Role::Admin {
+            return Err(AppError::forbidden("Kamu tidak memiliki akses membatalkan pembayaran ini"));
+        }
+    }
+
+    if status == "pending" {
+        sqlx::query(
+            "UPDATE payments
+                SET status = 'cancelled', updated_at = now()
+              WHERE id = $1 AND status = 'pending'",
+        )
+        .bind(pay_id)
+        .execute(&state.pool)
+        .await?;
+        return Ok(ok(serde_json::json!({ "orderCode": code, "status": "cancelled" })));
+    }
+    if status == "cancelled" || status == "expired" || status == "failed" {
+        return Ok(ok(serde_json::json!({ "orderCode": code, "status": status })));
+    }
+
+    Err(AppError::bad_request(
+        "Pembayaran yang sudah lunas tidak dapat dibatalkan langsung. Gunakan fitur Refund.",
+    ))
+}
+
 pub async fn list_payments(
     State(state): State<AppState>,
     AuthUser(claims): AuthUser,
