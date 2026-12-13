@@ -551,12 +551,12 @@ function AuthShell({
       </header>
 
       {/* Main Content: Maskot di kiri, Card Login/Register kanan dengan 1 animasi muncul yang halus */}
-      <main className="mx-auto flex w-full max-w-[1000px] flex-1 items-start justify-center px-4 pb-12 pt-4 sm:pt-8 md:px-8 lg:items-center lg:pt-2">
+      <main className="mx-auto flex w-full max-w-[1120px] flex-1 items-start justify-center px-4 pb-12 pt-4 sm:pt-8 md:px-8 lg:items-center lg:pt-2">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-          className="grid w-full items-center gap-10 lg:grid-cols-[1fr_420px] lg:gap-14"
+          className="grid w-full items-center gap-10 lg:grid-cols-[1fr_420px] lg:gap-20 xl:gap-28"
         >
           {/* Left: Matching Farnovix F Mascot */}
           <div className="hidden flex-col items-center text-center lg:flex">

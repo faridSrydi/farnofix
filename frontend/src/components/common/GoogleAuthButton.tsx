@@ -207,7 +207,7 @@ export function GoogleAuthButton({
   }
 
   return (
-    <div ref={wrapperRef} className="relative h-[40px] w-full overflow-hidden">
+    <div ref={wrapperRef} className="relative h-[44px] w-full">
       <div
         aria-hidden="true"
         className={`skeleton pointer-events-none absolute inset-0 border border-slate-200/80 transition-opacity duration-300 ease-out ${
