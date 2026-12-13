@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 declare global {
   interface Window {
@@ -7,7 +7,9 @@ declare global {
         id?: {
           initialize: (config: {
             client_id: string;
-            callback: (response: { credential?: string }) => void;
+            callback?: (response: { credential?: string }) => void;
+            ux_mode?: 'popup' | 'redirect';
+            login_uri?: string;
             auto_select?: boolean;
             cancel_on_tap_outside?: boolean;
           }) => void;
@@ -60,12 +62,20 @@ function loadGoogleIdentityScript(): Promise<void> {
   return googleScriptPromise;
 }
 
+function isMobileBrowser(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini/i.test(ua)) return true;
+  return window.matchMedia?.('(pointer: coarse)').matches && window.innerWidth < 1024;
+}
+
 export function getGoogleClientId(): string {
   return ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim();
 }
 
 interface GoogleAuthButtonProps {
   mode: 'signin' | 'signup';
+  role?: 'customer' | 'organizer';
   locale?: 'en' | 'id';
   onCredential: (idToken: string) => void;
   onFallbackClick?: () => void;
@@ -74,10 +84,14 @@ interface GoogleAuthButtonProps {
 
 /**
  * Tombol resmi Google Identity Services (GIS) untuk login/daftar dengan akun Google nyata.
- * Mengirim Google `id_token` ke backend untuk diverifikasi terhadap `GOOGLE_CLIENT_ID`.
+ * - Desktop: memakai `ux_mode: 'popup'` agar cepat tanpa pindah halaman.
+ * - Mobile (HP): otomatis memakai `ux_mode: 'redirect'` ke `/api/v1/auth/google/redirect`
+ *   untuk mencegah layar blank putih di `accounts.google.com/gsi/transform`.
+ * - Menggunakan tinggi terkunci `44px` + shimmer skeleton halus agar tidak menyebabkan hentakan card.
  */
 export function GoogleAuthButton({
   mode,
+  role = 'customer',
   locale = 'en',
   onCredential,
   onFallbackClick,
@@ -86,12 +100,14 @@ export function GoogleAuthButton({
   const containerRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
   callbackRef.current = onCredential;
+  const [ready, setReady] = useState(false);
 
   const clientId = getGoogleClientId();
 
   useEffect(() => {
     if (!clientId || !containerRef.current) return;
     let cancelled = false;
+    setReady(false);
 
     void loadGoogleIdentityScript()
       .then(() => {
@@ -100,16 +116,31 @@ export function GoogleAuthButton({
         const width = Math.min(400, Math.max(240, Math.floor(container.clientWidth || 356)));
         container.innerHTML = '';
 
-        window.google.accounts.id.initialize({
-          client_id: clientId,
-          callback: (resp) => {
-            if (resp.credential) {
-              callbackRef.current(resp.credential);
-            }
-          },
-          auto_select: false,
-          cancel_on_tap_outside: true,
-        });
+        const useRedirect = isMobileBrowser() && window.location.protocol === 'https:';
+        const targetMode = mode === 'signup' ? 'register' : 'login';
+        const loginUri = `${window.location.origin}/api/v1/auth/google/redirect?mode=${targetMode}&role=${role}`;
+
+        if (useRedirect) {
+          window.google.accounts.id.initialize({
+            client_id: clientId,
+            ux_mode: 'redirect',
+            login_uri: loginUri,
+            auto_select: false,
+            cancel_on_tap_outside: true,
+          });
+        } else {
+          window.google.accounts.id.initialize({
+            client_id: clientId,
+            ux_mode: 'popup',
+            callback: (resp) => {
+              if (resp.credential) {
+                callbackRef.current(resp.credential);
+              }
+            },
+            auto_select: false,
+            cancel_on_tap_outside: true,
+          });
+        }
 
         window.google.accounts.id.renderButton(container, {
           type: 'standard',
@@ -120,15 +151,19 @@ export function GoogleAuthButton({
           width,
           locale,
         });
+
+        window.requestAnimationFrame(() => {
+          if (!cancelled) setReady(true);
+        });
       })
       .catch(() => {
-        // script blocked offline — fallback gracefully
+        if (!cancelled) setReady(true);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [clientId, mode, locale]);
+  }, [clientId, mode, role, locale]);
 
   if (!clientId) {
     return (
@@ -149,8 +184,17 @@ export function GoogleAuthButton({
   }
 
   return (
-    <div className="flex min-h-[44px] w-full items-center justify-center overflow-hidden">
-      <div ref={containerRef} className="flex w-full justify-center" />
+    <div className="relative flex h-[44px] w-full items-center justify-center overflow-hidden rounded-xl">
+      {!ready && (
+        <div
+          aria-hidden="true"
+          className="skeleton absolute inset-0 rounded-xl border border-slate-200/70"
+        />
+      )}
+      <div
+        ref={containerRef}
+        className={`flex w-full justify-center transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
+      />
     </div>
   );
 }

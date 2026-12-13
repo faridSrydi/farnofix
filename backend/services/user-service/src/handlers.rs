@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::{Path, Query, State},
-    http::StatusCode,
-    response::IntoResponse,
+    extract::{Form, Path, Query, State},
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use chrono::{Duration, Utc};
@@ -613,14 +613,7 @@ pub async fn resend_otp(
     Ok(ok(challenge))
 }
 
-/// Login & registrasi dengan Google:
-/// - Jika `idToken` dikirim → verifikasi resmi ke Google OAuth2 `tokeninfo` + cek `aud == GOOGLE_CLIENT_ID` & `email_verified`.
-/// - Jika tanpa `idToken` → hanya diizinkan saat `ALLOW_MOCK_GOOGLE_AUTH=true` (development lokal).
-/// Akun Admin/Staff selalu diblokir dari Google OAuth dan wajib pakai email + password + OTP.
-pub async fn google_auth(
-    State(state): State<AppState>,
-    Json(req): Json<GoogleAuthRequest>,
-) -> AppResult<impl IntoResponse> {
+async fn complete_google_auth(state: &AppState, req: GoogleAuthRequest) -> AppResult<AuthResponse> {
     let (email, google_sub, verified_name) = if let Some(raw_token) =
         req.id_token.as_deref().map(str::trim).filter(|s| !s.is_empty())
     {
@@ -751,7 +744,90 @@ pub async fn google_auth(
 
     let (user, identity) = load_session_user(&state.pool, user_id).await?;
     let token = state.jwt.issue(&identity)?;
-    Ok(ok(AuthResponse { token, user }))
+    Ok(AuthResponse { token, user })
+}
+
+/// Login & registrasi dengan Google:
+/// - Jika `idToken` dikirim → verifikasi resmi ke Google OAuth2 `tokeninfo` + cek `aud == GOOGLE_CLIENT_ID` & `email_verified`.
+/// - Jika tanpa `idToken` → hanya diizinkan saat `ALLOW_MOCK_GOOGLE_AUTH=true` (development lokal).
+/// Akun Admin/Staff selalu diblokir dari Google OAuth dan wajib pakai email + password + OTP.
+pub async fn google_auth(
+    State(state): State<AppState>,
+    Json(req): Json<GoogleAuthRequest>,
+) -> AppResult<impl IntoResponse> {
+    let auth = complete_google_auth(&state, req).await?;
+    Ok(ok(auth))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GoogleRedirectQuery {
+    pub role: Option<String>,
+    pub mode: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GoogleRedirectForm {
+    pub credential: String,
+}
+
+fn url_encode_fragment(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn see_other_redirect(location: &str) -> Response {
+    Response::builder()
+        .status(StatusCode::SEE_OTHER)
+        .header(header::LOCATION, location)
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(axum::body::Body::empty())
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// Endpoint callback `ux_mode: 'redirect'` Google Identity Services untuk browser HP
+/// (mencegah layar blank putih di `accounts.google.com/gsi/transform`).
+pub async fn google_auth_redirect(
+    State(state): State<AppState>,
+    Query(q): Query<GoogleRedirectQuery>,
+    Form(form): Form<GoogleRedirectForm>,
+) -> Response {
+    let target_page = if q.mode.as_deref() == Some("register") {
+        "/register"
+    } else {
+        "/login"
+    };
+    let role = match q.role.as_deref() {
+        Some("organizer") => Role::Organizer,
+        _ => Role::Customer,
+    };
+
+    let req = GoogleAuthRequest {
+        email: None,
+        name: None,
+        role,
+        id_token: Some(form.credential),
+    };
+
+    match complete_google_auth(&state, req).await {
+        Ok(auth) => see_other_redirect(&format!("{target_page}#google_jwt={}", url_encode_fragment(&auth.token))),
+        Err(err) => {
+            let msg = match err {
+                AppError::BadRequest(m)
+                | AppError::Unauthorized(m)
+                | AppError::Forbidden(m)
+                | AppError::Conflict(m)
+                | AppError::ServiceUnavailable(m) => m,
+                _ => "Gagal masuk dengan akun Google. Silakan coba lagi.".to_string(),
+            };
+            see_other_redirect(&format!("{target_page}#google_error={}", url_encode_fragment(&msg)))
+        }
+    }
 }
 
 pub async fn forgot_password(

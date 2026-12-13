@@ -11,6 +11,7 @@ import type { Attendee, Transaction, Voucher } from '../../types';
 import { activeTickets } from '../../utils';
 import { Button, EmptyState, Field, Input, Stepper } from '../../components/ui/primitives';
 import { QrCode as QrDummy } from '../../components/ui/QrCode';
+import { CheckoutSkeleton } from '../../components/ui/Skeleton';
 import { AnimatedCheckoutIcon } from '../../components/home/AnimatedSectionIcon';
 
 type FormValues = {
@@ -51,6 +52,7 @@ export default function Checkout() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const events = useAppStore((s) => s.events);
+  const hydrated = useAppStore((s) => s.hydrated);
   const apiOnline = useAppStore((s) => s.apiOnline);
   const user = useAppStore((s) => s.user);
   const vouchers = useAppStore((s) => s.vouchers);
@@ -146,6 +148,10 @@ export default function Checkout() {
       agree: false,
     },
   });
+
+  if (!hydrated && !event) {
+    return <CheckoutSkeleton />;
+  }
 
   if (!event) {
     return (
@@ -542,10 +548,8 @@ export default function Checkout() {
 
   return (
     <div className="container-x overflow-x-clip py-6 pb-28 sm:py-10 lg:pb-12">
-      <div className="mb-5 flex items-center gap-3 sm:mb-6">
-        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-brand-100 bg-brand-50/70 shadow-sm sm:h-12 sm:w-12">
-          <AnimatedCheckoutIcon name="checkout" className="h-7 w-7 sm:h-8 sm:w-8" />
-        </div>
+      <div className="mb-5 flex items-center gap-2.5 sm:mb-6">
+        <AnimatedCheckoutIcon name="checkout" className="h-8 w-8 sm:h-9 sm:w-9" />
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{tr('Checkout', 'Checkout')}</h1>
           <p className="text-xs text-slate-500 sm:text-sm">
@@ -804,11 +808,11 @@ export default function Checkout() {
             </AnimatePresence>
 
             <div className="mt-6 hidden items-center justify-between gap-3 border-t border-slate-100 pt-5 lg:flex">
-              <Button type="button" variant="ghost" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>{tr('Back', 'Kembali')}</Button>
+              <Button type="button" variant="ghost" size="sm" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>{tr('Back', 'Kembali')}</Button>
               {step < STEPS.length - 1 ? (
-                <Button type="button" onClick={next}>{tr('Continue', 'Lanjut')}</Button>
+                <Button type="button" size="sm" className="!h-9 !px-4 !text-[13px]" onClick={next}>{tr('Continue', 'Lanjut')}</Button>
               ) : (
-                <Button type="submit" size="sm" className="!h-10 !px-5 !text-[13px]" loading={processing} icon={ShieldCheck}>
+                <Button type="submit" size="sm" className="!h-9 !px-4 !text-[13px]" loading={processing} icon={ShieldCheck}>
                   {processing ? tr('Processing...', 'Memproses...') : `${tr('Pay', 'Bayar')} ${formatPrice(total)}`}
                 </Button>
               )}

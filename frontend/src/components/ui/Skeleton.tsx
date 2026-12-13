@@ -415,3 +415,167 @@ export function CreatorSkeleton() {
     </div>
   );
 }
+
+/** Skeleton halus halaman Checkout (header + stepper + form + enlarged ticket card). */
+export function CheckoutSkeleton() {
+  return (
+    <div className="container-x py-6 pb-20 sm:py-10" aria-busy="true" aria-label="Memuat checkout">
+      <div className="mb-6 flex items-center gap-3">
+        <SkeletonBox className="h-12 w-12 rounded-2xl" />
+        <div className="space-y-2">
+          <SkeletonBox className="h-7 w-36 rounded-lg" />
+          <SkeletonBox className="h-3.5 w-64 rounded-md" />
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="space-y-6 lg:col-span-7 xl:col-span-8">
+          <div className="card p-5">
+            <div className="flex items-center justify-between gap-3">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <SkeletonBox className="h-7 w-7 rounded-full" />
+                  <SkeletonBox className="hidden h-3.5 w-16 rounded-md sm:block" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="card space-y-5 p-6">
+            <SkeletonBox className="h-6 w-56 rounded-lg" />
+            <SkeletonBox className="h-16 w-full rounded-xl" />
+            <SkeletonBox className="h-16 w-full rounded-xl" />
+            <SkeletonBox className="h-11 w-44 rounded-xl" />
+            <div className="flex justify-between border-t border-slate-100 pt-5">
+              <SkeletonBox className="h-10 w-24 rounded-xl" />
+              <SkeletonBox className="h-10 w-32 rounded-xl" />
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 xl:col-span-4">
+          <div className="card overflow-hidden">
+            <SkeletonBox className="aspect-[16/10] w-full rounded-none" />
+            <div className="space-y-2 bg-slate-50/70 px-5 py-3.5">
+              <SkeletonBox className="h-3.5 w-44 rounded-md" />
+              <SkeletonBox className="h-3.5 w-36 rounded-md" />
+            </div>
+            <div className="space-y-3 p-5">
+              <div className="flex justify-between">
+                <SkeletonBox className="h-3.5 w-28 rounded-md" />
+                <SkeletonBox className="h-3.5 w-20 rounded-md" />
+              </div>
+              <div className="flex justify-between">
+                <SkeletonBox className="h-3.5 w-24 rounded-md" />
+                <SkeletonBox className="h-3.5 w-16 rounded-md" />
+              </div>
+              <SkeletonBox className="h-16 w-full rounded-2xl" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Skeleton halus halaman Profil Organizer (/organizers/:slug). */
+export function OrganizerProfileSkeleton() {
+  return (
+    <div className="mx-auto max-w-[1160px] px-4 py-8 md:px-6" aria-busy="true" aria-label="Memuat profil organizer">
+      <SkeletonBox className="h-52 w-full rounded-2xl sm:h-68" />
+      <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
+        <div className="card space-y-3 p-5">
+          <SkeletonBox className="h-16 w-16 rounded-2xl" />
+          <SkeletonBox className="h-5 w-40 rounded-md" />
+          <SkeletonBox className="h-3.5 w-28 rounded-md" />
+          <SkeletonBox className="h-3.5 w-full rounded-md" />
+          <SkeletonBox className="h-3.5 w-4/5 rounded-md" />
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <EventCardSkeleton key={i} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Skeleton halus universal untuk seluruh halaman Dashboard (Organizer, Staff, Admin). */
+export function DashboardSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Memuat dashboard">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-2">
+          <SkeletonBox className="h-7 w-52 rounded-lg" />
+          <SkeletonBox className="h-4 w-72 rounded-md" />
+        </div>
+        <SkeletonBox className="h-9 w-36 rounded-xl" />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="card space-y-3 p-5">
+            <div className="flex items-center justify-between">
+              <SkeletonBox className="h-3.5 w-24 rounded-md" />
+              <SkeletonBox className="h-9 w-9 rounded-xl" />
+            </div>
+            <SkeletonBox className="h-7 w-28 rounded-lg" />
+            <SkeletonBox className="h-3 w-36 rounded-md" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="card space-y-4 p-6 xl:col-span-2">
+          <SkeletonBox className="h-5 w-40 rounded-md" />
+          <SkeletonBox className="h-60 w-full rounded-xl" />
+        </div>
+        <div className="card space-y-4 p-6">
+          <SkeletonBox className="h-5 w-36 rounded-md" />
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="space-y-2">
+              <SkeletonBox className="h-3.5 w-3/4 rounded-md" />
+              <SkeletonBox className="h-2 w-full rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Skeleton gelap halus saat memuat 3D/2D Live Architecture Studio (/arct). */
+export function ArchitectureSkeleton() {
+  return (
+    <div
+      className="relative flex h-screen w-screen flex-col justify-between overflow-hidden bg-[#040814] p-4 sm:p-6"
+      aria-busy="true"
+      aria-label="Memuat Arsitektur Live"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <div className="h-9 w-36 animate-pulse rounded-full bg-slate-800/80" />
+          <div className="h-9 w-24 animate-pulse rounded-full bg-slate-800/70" />
+        </div>
+        <div className="h-10 w-44 animate-pulse rounded-full bg-slate-800/80" />
+        <div className="hidden items-center gap-2 sm:flex">
+          <div className="h-9 w-24 animate-pulse rounded-full bg-slate-800/80" />
+          <div className="h-9 w-16 animate-pulse rounded-full bg-slate-800/70" />
+        </div>
+      </div>
+
+      <div className="my-auto flex flex-col items-center gap-4">
+        <div className="grid grid-cols-3 gap-4 opacity-70">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-16 w-28 animate-pulse rounded-2xl border border-slate-700/60 bg-slate-900/80 sm:w-36" />
+          ))}
+        </div>
+        <p className="text-xs font-medium tracking-wide text-sky-300/80">
+          Memuat Live System Architecture Studio...
+        </p>
+      </div>
+
+      <div className="mx-auto h-12 w-full max-w-2xl animate-pulse rounded-2xl bg-slate-800/70" />
+    </div>
+  );
+}

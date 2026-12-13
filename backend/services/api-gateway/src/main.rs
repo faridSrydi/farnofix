@@ -259,6 +259,11 @@ async fn proxy_handler(State(state): State<GatewayState>, req: Request) -> Respo
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
+    let location = upstream_resp
+        .headers()
+        .get(header::LOCATION)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
 
     let resp_bytes = match upstream_resp.bytes().await {
         Ok(b) => b,
@@ -298,6 +303,11 @@ async fn proxy_handler(State(state): State<GatewayState>, req: Request) -> Respo
     if let Some(ct) = content_type {
         if let Ok(hv) = HeaderValue::from_str(&ct) {
             builder = builder.header(header::CONTENT_TYPE, hv);
+        }
+    }
+    if let Some(loc) = location {
+        if let Ok(hv) = HeaderValue::from_str(&loc) {
+            builder = builder.header(header::LOCATION, hv);
         }
     }
     if let Ok(hv) = HeaderValue::from_str(&request_id) {
@@ -377,6 +387,7 @@ async fn main() -> anyhow::Result<()> {
 
     let client = reqwest::Client::builder()
         .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_millis(1_500))
         .timeout(Duration::from_millis(timeout_ms))
         .pool_max_idle_per_host(64)

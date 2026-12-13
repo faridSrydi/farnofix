@@ -8,6 +8,7 @@ import type { EventItem, Organizer } from '../../types';
 import { initials, minPrice, todayIso, totalSold } from '../../utils';
 import { EventPoster } from '../../components/common/EventPoster';
 import { Button, EmptyState } from '../../components/ui/primitives';
+import { OrganizerProfileSkeleton } from '../../components/ui/Skeleton';
 
 type TabMode = 'aktif' | 'lalu';
 type SortMode = 'terdekat' | 'terjauh' | 'termurah' | 'termahal' | 'terpopuler';
@@ -138,23 +139,7 @@ export default function OrganizerProfile() {
   }, [tab, sort, perPage, routeKey]);
 
   if ((!hydrated || fetching) && !organizer) {
-    return (
-      <div className="mx-auto max-w-[1160px] px-4 py-8 md:px-6">
-        <div className="h-56 w-full animate-pulse rounded-xl bg-slate-200 sm:h-72" />
-        <div className="mt-6 grid gap-6 lg:grid-cols-[260px_1fr]">
-          <div className="space-y-3">
-            <div className="h-6 w-44 animate-pulse rounded bg-slate-200" />
-            <div className="h-4 w-28 animate-pulse rounded bg-slate-100" />
-            <div className="h-4 w-32 animate-pulse rounded bg-slate-100" />
-          </div>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((k) => (
-              <div key={k} className="h-64 animate-pulse rounded-xl bg-slate-100" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return <OrganizerProfileSkeleton />;
   }
 
   if (!organizer) {

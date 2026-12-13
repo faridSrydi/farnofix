@@ -32,6 +32,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/otp/verify", post(handlers::verify_otp))
         .route("/auth/otp/resend", post(handlers::resend_otp))
         .route("/auth/google", post(handlers::google_auth))
+        .route("/auth/google/redirect", post(handlers::google_auth_redirect))
         .route("/auth/forgot-password", post(handlers::forgot_password))
         .route("/auth/reset-password", post(handlers::reset_password))
         .route("/auth/me", get(handlers::me))

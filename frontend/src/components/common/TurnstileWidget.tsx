@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 declare global {
   interface Window {
@@ -71,7 +71,7 @@ interface TurnstileWidgetProps {
 
 /**
  * Cloudflare Turnstile Managed (auto-check box) widget.
- * Otomatis merender kotak verifikasi Cloudflare dan mengembalikan token saat tercentang hijau.
+ * Tinggi terkunci `65px` + shimmer skeleton halus agar tidak menyebabkan card hentakan saat dimuat.
  */
 export function TurnstileWidget({
   onVerify,
@@ -84,12 +84,15 @@ export function TurnstileWidget({
   const widgetIdRef = useRef<string | null>(null);
   const callbacksRef = useRef({ onVerify, onExpire, onError });
   callbacksRef.current = { onVerify, onExpire, onError };
+  const [ready, setReady] = useState(false);
 
   const siteKey = getTurnstileSiteKey();
 
   useEffect(() => {
     if (!siteKey || !containerRef.current) return;
     let cancelled = false;
+    let revealTimer: number | null = null;
+    setReady(false);
 
     void loadTurnstileScript()
       .then(() => {
@@ -99,17 +102,28 @@ export function TurnstileWidget({
           sitekey: siteKey,
           theme: 'light',
           size: 'flexible',
-          callback: (token) => callbacksRef.current.onVerify(token),
+          callback: (token) => {
+            setReady(true);
+            callbacksRef.current.onVerify(token);
+          },
           'expired-callback': () => callbacksRef.current.onExpire?.(),
-          'error-callback': () => callbacksRef.current.onError?.(),
+          'error-callback': () => {
+            setReady(true);
+            callbacksRef.current.onError?.();
+          },
         });
+        revealTimer = window.setTimeout(() => {
+          if (!cancelled) setReady(true);
+        }, 450);
       })
       .catch(() => {
+        if (!cancelled) setReady(true);
         callbacksRef.current.onError?.();
       });
 
     return () => {
       cancelled = true;
+      if (revealTimer !== null) window.clearTimeout(revealTimer);
       if (widgetIdRef.current && window.turnstile) {
         try {
           window.turnstile.remove(widgetIdRef.current);
@@ -134,8 +148,17 @@ export function TurnstileWidget({
   if (!siteKey) return null;
 
   return (
-    <div className={`min-h-[65px] w-full overflow-hidden ${className}`}>
-      <div ref={containerRef} className="w-full" />
+    <div className={`relative h-[65px] w-full overflow-hidden rounded-xl ${className}`}>
+      {!ready && (
+        <div
+          aria-hidden="true"
+          className="skeleton absolute inset-0 rounded-xl border border-slate-200/70"
+        />
+      )}
+      <div
+        ref={containerRef}
+        className={`w-full transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'}`}
+      />
     </div>
   );
 }

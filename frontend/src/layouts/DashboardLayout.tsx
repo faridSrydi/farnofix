@@ -8,10 +8,12 @@ import { initials } from '../utils';
 import { Logo } from '../components/common/Logo';
 import { ServiceDegradedBanner } from '../components/common/ServiceDegradedBanner';
 import { PageTransition } from '../components/ui/PageTransition';
+import { DashboardSkeleton } from '../components/ui/Skeleton';
 import type { DashboardConfig, NavItem } from './navConfig';
 
 export default function DashboardLayout({ config }: { config: DashboardConfig }) {
   const user = useAppStore((s) => s.user);
+  const hydrated = useAppStore((s) => s.hydrated);
   const syncing = useAppStore((s) => s.syncing);
   const lastSyncedAt = useAppStore((s) => s.lastSyncedAt);
   const hydrateFromApi = useAppStore((s) => s.hydrateFromApi);
@@ -298,9 +300,13 @@ export default function DashboardLayout({ config }: { config: DashboardConfig })
         <ServiceDegradedBanner />
 
         <main className={`min-w-0 p-3.5 sm:p-6 lg:p-8 ${config.bottomNav ? 'pb-24 lg:pb-8' : 'pb-10 lg:pb-8'}`}>
-          <PageTransition>
-            <Outlet />
-          </PageTransition>
+          {!hydrated ? (
+            <DashboardSkeleton />
+          ) : (
+            <PageTransition>
+              <Outlet />
+            </PageTransition>
+          )}
         </main>
       </div>
 

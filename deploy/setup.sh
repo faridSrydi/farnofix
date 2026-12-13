@@ -331,6 +331,8 @@ server {
     index index.html;
 
     client_max_body_size 10M;
+    add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
+    add_header Referrer-Policy "no-referrer-when-downgrade" always;
 
     location /api/ {
         proxy_pass http://127.0.0.1:8080;
@@ -404,6 +406,8 @@ server {
     index index.html;
 
     client_max_body_size 10M;
+    add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
+    add_header Referrer-Policy "no-referrer-when-downgrade" always;
 
     location /api/ {
         proxy_pass http://127.0.0.1:8080;

@@ -6,6 +6,7 @@ import DashboardLayout from './layouts/DashboardLayout';
 import { ADMIN_NAV, ORGANIZER_NAV, STAFF_NAV } from './layouts/navConfig';
 import RequireRole from './routes/RequireRole';
 import { ToastViewport } from './components/ui/Toast';
+import { ArchitectureSkeleton } from './components/ui/Skeleton';
 import { useAppStore } from './store/useAppStore';
 
 import Home from './pages/public/Home';
@@ -148,13 +149,7 @@ export default function App() {
           path="/arct"
           element={
             <RequireRole role="admin">
-              <Suspense
-                fallback={
-                  <div className="flex h-screen w-screen items-center justify-center bg-[#040814] text-sm font-medium text-sky-300">
-                    Loading 3D Architecture Studio...
-                  </div>
-                }
-              >
+              <Suspense fallback={<ArchitectureSkeleton />}>
                 <AdminArchitecturePage />
               </Suspense>
             </RequireRole>
