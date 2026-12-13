@@ -24,10 +24,15 @@ function useGoogleRedirectCallback(onFinish: (user: SessionUser, token: string) 
   const { tr } = useI18n();
   const [processing, setProcessing] = useState(false);
   const onFinishRef = useRef(onFinish);
+  const notifyRef = useRef(notify);
+  const trRef = useRef(tr);
+  const handledRef = useRef(false);
   onFinishRef.current = onFinish;
+  notifyRef.current = notify;
+  trRef.current = tr;
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || handledRef.current) return;
     const rawHash = window.location.hash.replace(/^#/, '');
     if (!rawHash) return;
     const hashParams = new URLSearchParams(rawHash);
@@ -35,37 +40,34 @@ function useGoogleRedirectCallback(onFinish: (user: SessionUser, token: string) 
     const errMsg = hashParams.get('google_error');
     if (!jwt && !errMsg) return;
 
+    handledRef.current = true;
     // Bersihkan hash segera agar token tidak tertinggal di URL bar / history
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
 
     if (errMsg) {
-      notify('error', errMsg);
+      notifyRef.current('error', errMsg);
       return;
     }
     if (!jwt) return;
 
-    let cancelled = false;
     setProcessing(true);
     setAuthToken(jwt);
     void api.auth
       .me()
       .then((sessionUser) => {
-        if (!cancelled) onFinishRef.current(sessionUser, jwt);
+        onFinishRef.current(sessionUser, jwt);
       })
       .catch(() => {
         setAuthToken(null);
-        if (!cancelled) {
-          notify('error', tr('Failed to complete Google sign-in. Please try again.', 'Gagal menyelesaikan login Google. Silakan coba lagi.'));
-        }
+        notifyRef.current(
+          'error',
+          trRef.current('Failed to complete Google sign-in. Please try again.', 'Gagal menyelesaikan login Google. Silakan coba lagi.'),
+        );
       })
       .finally(() => {
-        if (!cancelled) setProcessing(false);
+        setProcessing(false);
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [notify, tr]);
+  }, []);
 
   return processing;
 }
