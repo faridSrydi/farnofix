@@ -13,16 +13,51 @@ import { Field, Input } from '../../components/ui/primitives';
 import { Logo } from '../../components/common/Logo';
 import { TurnstileWidget, getTurnstileSiteKey } from '../../components/common/TurnstileWidget';
 import { GoogleAuthButton } from '../../components/common/GoogleAuthButton';
-import { SkeletonBox } from '../../components/ui/Skeleton';
+
+function hasGoogleJwtInHash(): boolean {
+  if (typeof window === 'undefined') return false;
+  const rawHash = window.location.hash.replace(/^#/, '');
+  if (!rawHash) return false;
+  return Boolean(new URLSearchParams(rawHash).get('google_jwt'));
+}
+
+function decodeSessionFromJwt(jwt: string): SessionUser | null {
+  try {
+    const part = jwt.split('.')[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes)) as {
+      sub?: string;
+      name?: string;
+      email?: string;
+      role?: Role;
+      organizer_id?: string;
+      staff_id?: string;
+    };
+    if (!payload.sub || !payload.email || !payload.role) return null;
+    return {
+      id: payload.sub,
+      name: payload.name || payload.email.split('@')[0],
+      email: payload.email,
+      role: payload.role,
+      organizerId: payload.organizer_id,
+      staffId: payload.staff_id,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Menangani callback `ux_mode: 'redirect'` dari Google OAuth (khusus browser HP)
- * yang kembali ke `/login#google_jwt=...` atau `/register#google_error=...`.
+ * Menangani callback redirect dari Google OAuth (`/login#google_jwt=...` atau `/register#google_error=...`)
+ * secara instan tanpa menampilkan tampilan loading/skeleton di halaman auth.
  */
 function useGoogleRedirectCallback(onFinish: (user: SessionUser, token: string) => void) {
   const notify = useAppStore((s) => s.notify);
   const { tr } = useI18n();
-  const [processing, setProcessing] = useState(false);
+  const [processing, setProcessing] = useState<boolean>(hasGoogleJwtInHash);
   const onFinishRef = useRef(onFinish);
   const notifyRef = useRef(notify);
   const trRef = useRef(tr);
@@ -45,13 +80,20 @@ function useGoogleRedirectCallback(onFinish: (user: SessionUser, token: string) 
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
 
     if (errMsg) {
+      setProcessing(false);
       notifyRef.current('error', errMsg);
       return;
     }
     if (!jwt) return;
 
-    setProcessing(true);
     setAuthToken(jwt);
+    const decoded = decodeSessionFromJwt(jwt);
+    if (decoded) {
+      onFinishRef.current(decoded, jwt);
+      return;
+    }
+
+    setProcessing(true);
     void api.auth
       .me()
       .then((sessionUser) => {
@@ -59,13 +101,11 @@ function useGoogleRedirectCallback(onFinish: (user: SessionUser, token: string) 
       })
       .catch(() => {
         setAuthToken(null);
+        setProcessing(false);
         notifyRef.current(
           'error',
           trRef.current('Failed to complete Google sign-in. Please try again.', 'Gagal menyelesaikan login Google. Silakan coba lagi.'),
         );
-      })
-      .finally(() => {
-        setProcessing(false);
       });
   }, []);
 
@@ -640,7 +680,8 @@ export function Login() {
 
   const googleRedirecting = useGoogleRedirectCallback(finish);
 
-  if (user) return <Navigate to={from ?? dashboardPath(user.role)} />;
+  if (user) return <Navigate to={from ?? dashboardPath(user.role)} replace />;
+  if (googleRedirecting) return null;
 
   const onSubmit = async (v: { email: string; password: string }) => {
     if (hasTurnstile && !turnstileToken) {
@@ -716,16 +757,7 @@ export function Login() {
         ) : undefined
       }
     >
-      {googleRedirecting ? (
-        <div className="space-y-4 py-2" aria-busy="true" aria-label="Menyelesaikan login Google">
-          <SkeletonBox className="h-11 w-full rounded-xl" />
-          <SkeletonBox className="h-11 w-full rounded-xl" />
-          <SkeletonBox className="h-11 w-full rounded-xl" />
-          <p className="pt-1 text-center text-xs font-medium text-slate-400">
-            {tr('Signing in with Google...', 'Menyelesaikan masuk dengan Google...')}
-          </p>
-        </div>
-      ) : otpChallenge ? (
+      {otpChallenge ? (
         <OtpVerifyPanel
           challenge={otpChallenge}
           onVerified={finish}
@@ -883,7 +915,8 @@ export function Register() {
 
   const googleRedirecting = useGoogleRedirectCallback(finishRegister);
 
-  if (user) return <Navigate to={dashboardPath(user.role)} />;
+  if (user) return <Navigate to={dashboardPath(user.role)} replace />;
+  if (googleRedirecting) return null;
 
   const onSubmit = async (v: { name: string; email: string; password: string; organizerName: string }) => {
     if (hasTurnstile && !turnstileToken) {
@@ -936,16 +969,7 @@ export function Register() {
         )
       }
     >
-      {googleRedirecting ? (
-        <div className="space-y-4 py-2" aria-busy="true" aria-label="Menyelesaikan pendaftaran Google">
-          <SkeletonBox className="h-11 w-full rounded-xl" />
-          <SkeletonBox className="h-11 w-full rounded-xl" />
-          <SkeletonBox className="h-11 w-full rounded-xl" />
-          <p className="pt-1 text-center text-xs font-medium text-slate-400">
-            {tr('Completing Google sign-up...', 'Menyelesaikan pendaftaran Google...')}
-          </p>
-        </div>
-      ) : otpChallenge ? (
+      {otpChallenge ? (
         <OtpVerifyPanel
           challenge={otpChallenge}
           onVerified={finishRegister}
