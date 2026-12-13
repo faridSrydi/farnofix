@@ -541,7 +541,7 @@ export function Navbar() {
             {!user ? (
               <Link
                 to="/login"
-                className="hidden h-9 items-center gap-1.5 rounded-full bg-ink-900 px-4 text-[13.5px] font-medium text-white transition hover:bg-ink-700 active:scale-[0.98] md:inline-flex"
+                className="hidden h-9 items-center gap-1.5 rounded-full bg-brand-600 px-4 text-[13.5px] font-medium text-white transition hover:bg-brand-700 active:scale-[0.98] md:inline-flex"
               >
                 <UserRound className="h-3.5 w-3.5" />
                 {isEn ? 'Sign in' : 'Masuk'}
