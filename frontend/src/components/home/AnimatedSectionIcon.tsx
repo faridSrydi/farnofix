@@ -671,7 +671,10 @@ export function AnimatedHelpIcon({
 
 export type CheckoutIconName = 'checkout' | 'ticket' | 'buyer' | 'attendees' | 'payment' | 'confirm';
 
-/** Ikon SVG bergerak halus untuk halaman Checkout (header & setiap tahap pemesanan). */
+/**
+ * Ikon SVG bergerak untuk halaman Checkout — 100% konsisten dengan style Lottie di halaman Home
+ * (monokrom navy #152955, stroke bulat 2.1, animasi trim-path, tilt & pulse halus).
+ */
 export function AnimatedCheckoutIcon({
   name,
   className = 'h-6 w-6 sm:h-7 sm:w-7',
@@ -679,61 +682,44 @@ export function AnimatedCheckoutIcon({
   name: CheckoutIconName;
   className?: string;
 }) {
-  const navy = '#152955';
-  const accent = '#2563EB';
+  const stroke = '#152955';
 
   if (name === 'checkout') {
     return (
       <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
         <motion.svg
-          viewBox="0 0 32 32"
+          viewBox="0 0 28 28"
           fill="none"
           className="h-full w-full"
-          animate={{ y: [0, -1.6, 0] }}
-          transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+          animate={{ rotate: [0, -6, 5, -2, 0], y: [0, -1.2, 0] }}
+          transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
         >
-          {/* Floating ticket card with animated sparkle */}
-          <motion.g
-            animate={{ rotate: [0, -5, 4, 0] }}
-            transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-            style={{ originX: '16px', originY: '16px' }}
-          >
-            <path
-              d="M4.5 11.2A2.2 2.2 0 0 1 6.7 9h18.6a2.2 2.2 0 0 1 2.2 2.2v2.4a2.6 2.6 0 0 0 0 5.2v2.4a2.2 2.2 0 0 1-2.2 2.2H6.7a2.2 2.2 0 0 1-2.2-2.2v-2.4a2.6 2.6 0 0 0 0-5.2v-2.4Z"
-              stroke={navy}
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="#EFF6FF"
-            />
-            <motion.path
-              d="M12 9.8v12.8"
-              stroke={accent}
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeDasharray="2.2 3"
-              animate={{ opacity: [0.4, 1, 0.4] }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-            />
-            <motion.path
-              d="M16.2 16.4l2.1 2.1 4.4-4.6"
-              stroke={accent}
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              pathLength={1}
-              strokeDasharray="1"
-              animate={{ strokeDashoffset: [1, 0, 0, 1] }}
-              transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', times: [0, 0.35, 0.8, 1] }}
-            />
-          </motion.g>
-          <motion.circle
-            cx="26.5"
-            cy="6.5"
-            r="2"
-            fill={accent}
-            animate={{ scale: [0.7, 1.3, 0.7], opacity: [0.5, 1, 0.5] }}
+          <path
+            d="M4.25 9.25A1.75 1.75 0 0 1 6 7.5h16a1.75 1.75 0 0 1 1.75 1.75v2.35a2.4 2.4 0 0 0 0 4.8v2.35A1.75 1.75 0 0 1 22 20.5H6a1.75 1.75 0 0 1-1.75-1.75V16.4a2.4 2.4 0 0 0 0-4.8V9.25Z"
+            stroke={stroke}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <motion.path
+            d="M11 8v12"
+            stroke={stroke}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeDasharray="2.2 3"
+            animate={{ opacity: [0.4, 1, 0.4] }}
             transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.path
+            d="M14.2 14.2l1.8 1.8 3.6-3.8"
+            stroke={stroke}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            pathLength={1}
+            strokeDasharray="1"
+            animate={{ strokeDashoffset: [1, 0, 0, 1] }}
+            transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', times: [0, 0.35, 0.8, 1] }}
           />
         </motion.svg>
       </span>
@@ -754,12 +740,12 @@ export function AnimatedCheckoutIcon({
           animate={{ y: [0, -1.2, 0] }}
           transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
         >
-          <rect x="3.5" y="5.5" width="21" height="17" rx="3" stroke={navy} strokeWidth="2.1" />
-          <circle cx="10.25" cy="12" r="2.5" stroke={accent} strokeWidth="2" />
-          <path d="M6.8 18.5c.7-2 2.1-2.8 3.45-2.8s2.75.8 3.45 2.8" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+          <rect x="3.5" y="5.5" width="21" height="17" rx="3" stroke={stroke} strokeWidth="2.1" />
+          <circle cx="10.25" cy="12" r="2.4" stroke={stroke} strokeWidth="2.1" />
+          <path d="M6.8 18.5c.7-2 2.1-2.8 3.45-2.8s2.75.8 3.45 2.8" stroke={stroke} strokeWidth="2.1" strokeLinecap="round" />
           <motion.path
             d="M16.25 11.25h5"
-            stroke={navy}
+            stroke={stroke}
             strokeWidth="2.1"
             strokeLinecap="round"
             pathLength={1}
@@ -769,7 +755,7 @@ export function AnimatedCheckoutIcon({
           />
           <motion.path
             d="M16.25 15.25h3.5"
-            stroke={navy}
+            stroke={stroke}
             strokeWidth="2.1"
             strokeLinecap="round"
             pathLength={1}
@@ -790,15 +776,15 @@ export function AnimatedCheckoutIcon({
             animate={{ y: [0, -1.4, 0] }}
             transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
           >
-            <circle cx="10.5" cy="9.75" r="3.25" stroke={navy} strokeWidth="2.1" />
-            <path d="M4.5 21.5c.8-3.4 3.2-5 6-5s5.2 1.6 6 5" stroke={navy} strokeWidth="2.1" strokeLinecap="round" />
+            <circle cx="10.5" cy="9.75" r="3.25" stroke={stroke} strokeWidth="2.1" />
+            <path d="M4.5 21.5c.8-3.4 3.2-5 6-5s5.2 1.6 6 5" stroke={stroke} strokeWidth="2.1" strokeLinecap="round" />
           </motion.g>
           <motion.g
             animate={{ y: [0, -1.4, 0] }}
             transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut', delay: 0.4 }}
           >
-            <circle cx="19.25" cy="11" r="2.5" stroke={accent} strokeWidth="2" />
-            <path d="M18.2 16.75c2.2.3 4.2 1.65 4.9 4.5" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+            <circle cx="19.25" cy="11" r="2.4" stroke={stroke} strokeWidth="2.1" />
+            <path d="M18.2 16.75c2.2.3 4.2 1.65 4.9 4.5" stroke={stroke} strokeWidth="2.1" strokeLinecap="round" />
           </motion.g>
         </motion.svg>
       </span>
@@ -815,21 +801,22 @@ export function AnimatedCheckoutIcon({
           animate={{ rotate: [0, -3, 3, 0] }}
           transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
         >
-          <rect x="3.5" y="6.25" width="21" height="15.5" rx="3" stroke={navy} strokeWidth="2.1" />
-          <path d="M3.5 11.25h21" stroke={navy} strokeWidth="2.1" />
+          <rect x="3.5" y="6.25" width="21" height="15.5" rx="3" stroke={stroke} strokeWidth="2.1" />
+          <path d="M3.5 11.25h21" stroke={stroke} strokeWidth="2.1" />
           <motion.rect
             x="7"
             y="14.75"
-            width="5.5"
-            height="3.25"
-            rx="1"
-            fill={accent}
-            animate={{ opacity: [0.45, 1, 0.45], scale: [0.95, 1.06, 0.95] }}
+            width="5"
+            height="3"
+            rx="0.9"
+            stroke={stroke}
+            strokeWidth="1.9"
+            animate={{ opacity: [0.45, 1, 0.45] }}
             transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
           />
           <motion.path
-            d="M16 16.4h4.75"
-            stroke={navy}
+            d="M15.75 16.25h5"
+            stroke={stroke}
             strokeWidth="2.1"
             strokeLinecap="round"
             pathLength={1}
@@ -842,7 +829,7 @@ export function AnimatedCheckoutIcon({
     );
   }
 
-  // 'confirm' — animated shield with drawing checkmark & subtle ring pulse
+  // 'confirm' — monochrome navy shield with drawing checkmark
   return (
     <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
       <motion.svg
@@ -854,21 +841,136 @@ export function AnimatedCheckoutIcon({
       >
         <path
           d="M14 3.5 22 6.8v6.1c0 5.3-3.45 9.75-8 11.6-4.55-1.85-8-6.3-8-11.6V6.8L14 3.5Z"
-          stroke={navy}
+          stroke={stroke}
           strokeWidth="2.1"
           strokeLinejoin="round"
-          fill="#EFF6FF"
         />
         <motion.path
           d="M10.2 14.3 12.8 16.9 18 11.5"
-          stroke={accent}
-          strokeWidth="2.3"
+          stroke={stroke}
+          strokeWidth="2.1"
           strokeLinecap="round"
           strokeLinejoin="round"
           pathLength={1}
           strokeDasharray="1"
           animate={{ strokeDashoffset: [1, 0, 0, 1] }}
           transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', times: [0, 0.35, 0.8, 1] }}
+        />
+      </motion.svg>
+    </span>
+  );
+}
+
+export type PageIconName = 'discover' | 'mytickets' | 'categories';
+
+/**
+ * Ikon SVG bergerak konsisten dengan style Lottie di halaman Home (#152955, stroke bulat 2.1)
+ * untuk judul halaman Discover/Explore, My Tickets, dan Event Categories.
+ */
+export function AnimatedPageIcon({
+  name,
+  className = 'h-7 w-7 sm:h-8 sm:w-8',
+}: {
+  name: PageIconName;
+  className?: string;
+}) {
+  const stroke = '#152955';
+
+  if (name === 'discover') {
+    return (
+      <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
+        <motion.svg
+          viewBox="0 0 28 28"
+          fill="none"
+          className="h-full w-full"
+          animate={{ y: [0, -1.2, 0] }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <circle cx="14" cy="14" r="9.75" stroke={stroke} strokeWidth="2.1" />
+          {/* Jarum kompas berputar halus mencari event */}
+          <motion.polygon
+            points="17.8,10.2 15.6,15.6 10.2,17.8 12.4,12.4"
+            stroke={stroke}
+            strokeWidth="2"
+            strokeLinejoin="round"
+            style={{ originX: '14px', originY: '14px' }}
+            animate={{ rotate: [0, 32, -22, 12, 0] }}
+            transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.circle
+            cx="14"
+            cy="14"
+            r="1.15"
+            fill={stroke}
+            animate={{ scale: [0.85, 1.25, 0.85] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        </motion.svg>
+      </span>
+    );
+  }
+
+  if (name === 'mytickets') {
+    return <AnimatedDetailIcon name="tickets" className={className} />;
+  }
+
+  // 'categories' — grid 2x2 kategori dengan satu tile berayun halus
+  return (
+    <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center ${className}`}>
+      <motion.svg
+        viewBox="0 0 28 28"
+        fill="none"
+        className="h-full w-full"
+        animate={{ y: [0, -1.1, 0] }}
+        transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+      >
+        <motion.rect
+          x="4.25"
+          y="4.25"
+          width="8"
+          height="8"
+          rx="2.1"
+          stroke={stroke}
+          strokeWidth="2.1"
+          animate={{ scale: [1, 0.92, 1] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+          style={{ originX: '8.25px', originY: '8.25px' }}
+        />
+        <motion.rect
+          x="15.75"
+          y="4.25"
+          width="8"
+          height="8"
+          rx="2.1"
+          stroke={stroke}
+          strokeWidth="2.1"
+          animate={{ rotate: [0, 14, -8, 0], scale: [1, 1.06, 1] }}
+          transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut', delay: 0.25 }}
+          style={{ originX: '19.75px', originY: '8.25px' }}
+        />
+        <motion.rect
+          x="4.25"
+          y="15.75"
+          width="8"
+          height="8"
+          rx="2.1"
+          stroke={stroke}
+          strokeWidth="2.1"
+          animate={{ scale: [1, 0.92, 1] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
+          style={{ originX: '8.25px', originY: '19.75px' }}
+        />
+        <motion.rect
+          x="15.75"
+          y="15.75"
+          width="8"
+          height="8"
+          rx="2.1"
+          stroke={stroke}
+          strokeWidth="2.1"
+          animate={{ scale: [1, 0.92, 1] }}
+          transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut', delay: 0.75 }}
+          style={{ originX: '19.75px', originY: '19.75px' }}
         />
       </motion.svg>
     </span>

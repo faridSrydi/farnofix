@@ -21,6 +21,7 @@ import { Button, EmptyState, Input, PageHeader, StatusBadge, Tabs } from '../../
 import { Modal } from '../../components/ui/Modal';
 import { QrCode } from '../../components/ui/QrCode';
 import { MyTicketSkeleton } from '../../components/ui/Skeleton';
+import { AnimatedPageIcon } from '../../components/home/AnimatedSectionIcon';
 
 type TabKey = 'aktif' | 'mendatang' | 'digunakan' | 'riwayat';
 
@@ -385,6 +386,7 @@ export default function MyTicket() {
   return (
     <div className="container-x py-10">
       <PageHeader
+        icon={<AnimatedPageIcon name="mytickets" className="h-7 w-7 sm:h-8 sm:w-8" />}
         title={tr('My Tickets', 'My Ticket')}
         description={
           user

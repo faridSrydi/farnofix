@@ -7,6 +7,7 @@ import { useI18n } from '../../lib/i18n';
 import { minPrice, todayIso, totalSold } from '../../utils';
 import { CategoryArtwork } from '../../components/common/CategoryIcons';
 import { EventCard } from '../../components/common/EventCard';
+import { AnimatedPageIcon } from '../../components/home/AnimatedSectionIcon';
 import { Button, EmptyState, PageHeader, Select } from '../../components/ui/primitives';
 import { listContainer, listItem } from '../../components/ui/PageTransition';
 import { CategoriesSkeleton, GridSkeleton } from '../../components/ui/Skeleton';
@@ -96,6 +97,7 @@ export function Explore() {
   return (
     <div className="container-x py-6 sm:py-10">
       <PageHeader
+        icon={<AnimatedPageIcon name="discover" className="h-7 w-7 sm:h-8 sm:w-8" />}
         title={tr('Explore Events', 'Explore Event')}
         description={tr(`${list.length} events found across Indonesia`, `${list.length} event ditemukan di seluruh Indonesia`)}
       />
@@ -246,6 +248,7 @@ export function Categories() {
   return (
     <div className="container-x py-10">
       <PageHeader
+        icon={<AnimatedPageIcon name="categories" className="h-7 w-7 sm:h-8 sm:w-8" />}
         title={tr('Event Categories', 'Kategori Event')}
         description={tr('Choose a category to discover events matching your interests.', 'Pilih kategori untuk menemukan event yang sesuai minatmu.')}
       />

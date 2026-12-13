@@ -131,7 +131,7 @@ export function MobileTabBar() {
                   to="/login"
                   className="mt-4 flex h-11 w-full items-center justify-center rounded-xl bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-700 active:scale-[0.99]"
                 >
-                  Masuk
+                  {tr('Sign in', 'Masuk')}
                 </Link>
               )}
             </motion.div>

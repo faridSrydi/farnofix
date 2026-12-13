@@ -9,7 +9,7 @@ import { openMidtransSnap } from '../../lib/midtrans';
 import { useI18n } from '../../lib/i18n';
 import type { Attendee, Transaction, Voucher } from '../../types';
 import { activeTickets } from '../../utils';
-import { Button, EmptyState, Field, Input, Stepper } from '../../components/ui/primitives';
+import { Button, EmptyState, Field, Input, PageHeader, Stepper } from '../../components/ui/primitives';
 import { QrCode as TicketQrCode } from '../../components/ui/QrCode';
 import { CheckoutSkeleton } from '../../components/ui/Skeleton';
 import { AnimatedCheckoutIcon } from '../../components/home/AnimatedSectionIcon';
@@ -532,15 +532,11 @@ export default function Checkout() {
 
   return (
     <div className="container-x overflow-x-clip py-6 pb-28 sm:py-10 lg:pb-12">
-      <div className="mb-5 flex items-center gap-2.5 sm:mb-6">
-        <AnimatedCheckoutIcon name="checkout" className="h-8 w-8 sm:h-9 sm:w-9" />
-        <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{tr('Checkout', 'Checkout')}</h1>
-          <p className="text-xs text-slate-500 sm:text-sm">
-            {tr('Complete your booking safely with instant QR E-Ticket delivery.', 'Selesaikan pemesanan dengan aman dan terima E-Ticket QR secara instan.')}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        icon={<AnimatedCheckoutIcon name="checkout" className="h-7 w-7 sm:h-8 sm:w-8" />}
+        title={tr('Checkout', 'Checkout')}
+        description={tr('Complete your booking safely with instant QR E-Ticket delivery.', 'Selesaikan pemesanan dengan aman dan terima E-Ticket QR secara instan.')}
+      />
       {!user && (
         <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-900 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:p-4 sm:text-sm">
           <span className="flex items-start gap-2 sm:items-center">

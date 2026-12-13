@@ -264,11 +264,14 @@ export function EmptyState({
   );
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({ icon, title, description, actions }: { icon?: ReactNode; title: string; description?: string; actions?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
       <div className="min-w-0">
-        <h1 className="break-words text-xl font-semibold text-slate-900 sm:text-3xl">{title}</h1>
+        <h1 className="flex items-center gap-2.5 break-words text-xl font-semibold text-slate-900 sm:gap-3 sm:text-3xl">
+          {icon}
+          <span>{title}</span>
+        </h1>
         {description && <p className="mt-1 break-words text-xs text-slate-500 sm:text-base">{description}</p>}
       </div>
       {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
