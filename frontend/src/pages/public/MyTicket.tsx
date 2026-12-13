@@ -10,6 +10,7 @@ import { openMidtransSnap } from '../../lib/midtrans';
 import { useI18n } from '../../lib/i18n';
 import type { Attendee, EventItem, Transaction } from '../../types';
 import { todayIso } from '../../utils';
+import { downloadTicketImage, printTicket, type TicketExportInput } from '../../utils/ticketExport';
 import { Badge, Button, EmptyState, Input, PageHeader, StatusBadge, Tabs } from '../../components/ui/primitives';
 import { Modal } from '../../components/ui/Modal';
 import { QrCode } from '../../components/ui/QrCode';
@@ -37,6 +38,8 @@ export default function MyTicket() {
   const [submittingRefund, setSubmittingRefund] = useState(false);
   const [payingOrderCode, setPayingOrderCode] = useState<string | null>(null);
   const [cancellingOrderCode, setCancellingOrderCode] = useState<string | null>(null);
+  const [downloadingTicket, setDownloadingTicket] = useState(false);
+  const [printingTicket, setPrintingTicket] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => setLoading(false), 380);
@@ -216,7 +219,61 @@ export default function MyTicket() {
     }
   };
 
-  const downloadTicket = () => notify('success', tr('E-ticket downloaded.', 'E-ticket berhasil diunduh.'));
+  const buildTicketExportInput = (): TicketExportInput | null => {
+    if (!detail) return null;
+    return {
+      tx: detail.tx,
+      event: detail.event,
+      tickets: detail.tickets,
+      dateFormatted: formatDate(detail.event.startDate),
+      orderedAtFormatted: formatDateTime(detail.tx.createdAt),
+      totalFormatted: formatPrice(detail.tx.total),
+      labels: {
+        paidBadge: tr('Paid', 'Lunas'),
+        orderCode: tr('Order code', 'Kode pesanan'),
+        ticketTier: tr('Ticket tier', 'Kategori'),
+        quantity: tr('Quantity', 'Jumlah'),
+        ticketsUnit: tr('ticket(s)', 'tiket'),
+        totalPaid: tr('Total paid', 'Total bayar'),
+        method: tr('Method', 'Metode'),
+        orderedAt: tr('Ordered at', 'Dibeli'),
+        ticketList: tr('Ticket list', 'Daftar tiket'),
+        validBadge: tr('Valid', 'Belum digunakan'),
+        checkedInBadge: tr('Checked in', 'Sudah digunakan'),
+        footerNote: tr(
+          'Show this E-Ticket QR at the venue entrance  •  Powered by Farnovix',
+          'Tunjukkan QR E-Ticket ini saat check-in di lokasi acara  •  Powered by Farnovix',
+        ),
+      },
+    };
+  };
+
+  const handlePrintTicket = async () => {
+    const payload = buildTicketExportInput();
+    if (!payload || printingTicket) return;
+    setPrintingTicket(true);
+    try {
+      await printTicket(payload);
+    } catch {
+      notify('error', tr('Failed to prepare ticket for printing.', 'Gagal menyiapkan tiket untuk dicetak.'));
+    } finally {
+      setPrintingTicket(false);
+    }
+  };
+
+  const handleDownloadTicket = async () => {
+    const payload = buildTicketExportInput();
+    if (!payload || downloadingTicket) return;
+    setDownloadingTicket(true);
+    try {
+      await downloadTicketImage(payload);
+      notify('success', tr('E-ticket image downloaded.', 'Gambar E-ticket berhasil diunduh.'));
+    } catch {
+      notify('error', tr('Failed to download e-ticket image.', 'Gagal mengunduh gambar E-ticket.'));
+    } finally {
+      setDownloadingTicket(false);
+    }
+  };
 
   const renderOrders = (list: Transaction[]) => (
     <div className="space-y-4">
@@ -440,8 +497,8 @@ export default function MyTicket() {
                   {tr('Request Refund', 'Ajukan Refund')}
                 </Button>
               )}
-              <Button variant="outline" icon={Printer} onClick={() => window.print()}>{tr('Print', 'Cetak')}</Button>
-              <Button icon={Download} onClick={downloadTicket}>{tr('Download Ticket', 'Unduh Tiket')}</Button>
+              <Button variant="outline" icon={Printer} loading={printingTicket} onClick={() => void handlePrintTicket()}>{tr('Print', 'Cetak')}</Button>
+              <Button icon={Download} loading={downloadingTicket} onClick={() => void handleDownloadTicket()}>{tr('Download Ticket', 'Unduh Tiket')}</Button>
             </>
           ) : isDetailPending && detail ? (
             <>
