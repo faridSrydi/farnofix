@@ -200,6 +200,43 @@ export default function Architecture2DCanvas({
   const transformRef = useRef(transform);
   transformRef.current = transform;
 
+  // Auto-hide Zoom / Fit / Reset controls when browser is idle (2.5s)
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const idleTimerRef = useRef<number | null>(null);
+  const hoveringControlsRef = useRef(false);
+
+  const pingControls = useCallback(() => {
+    setControlsVisible(true);
+    if (idleTimerRef.current !== null) {
+      window.clearTimeout(idleTimerRef.current);
+    }
+    idleTimerRef.current = window.setTimeout(() => {
+      if (!hoveringControlsRef.current) {
+        setControlsVisible(false);
+      }
+    }, 2500);
+  }, []);
+
+  useEffect(() => {
+    pingControls();
+    const onActivity = () => pingControls();
+    window.addEventListener('pointermove', onActivity, { passive: true });
+    window.addEventListener('pointerdown', onActivity, { passive: true });
+    window.addEventListener('wheel', onActivity, { passive: true });
+    window.addEventListener('touchstart', onActivity, { passive: true });
+    window.addEventListener('keydown', onActivity);
+    return () => {
+      window.removeEventListener('pointermove', onActivity);
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('wheel', onActivity);
+      window.removeEventListener('touchstart', onActivity);
+      window.removeEventListener('keydown', onActivity);
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+      }
+    };
+  }, [pingControls]);
+
   // Active flying packets & landing flash timestamps
   const packetsRef = useRef<AnimatedPacket2D[]>([]);
   const [renderedDots, setRenderedDots] = useState<RenderedPacketDot[]>([]);
@@ -817,8 +854,23 @@ export default function Architecture2DCanvas({
         })}
       </div>
 
-      {/* Bottom-Left 2D Canvas Zoom / Fit / Reset Controls (elevated above bottom dock so never overlapped) */}
-      <div className="fixed bottom-[76px] left-3 z-30 flex items-center gap-0.5 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-xl backdrop-blur-xl sm:bottom-[82px] sm:left-4 sm:gap-1">
+      {/* Bottom-Left 2D Canvas Zoom / Fit / Reset Controls (auto-hides smoothly after 2.5s idle) */}
+      <div
+        onPointerEnter={() => {
+          hoveringControlsRef.current = true;
+          setControlsVisible(true);
+          if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+        }}
+        onPointerLeave={() => {
+          hoveringControlsRef.current = false;
+          pingControls();
+        }}
+        className={`fixed left-3 top-[104px] z-30 flex items-center gap-0.5 rounded-xl border border-white/10 bg-slate-950/85 p-1 shadow-xl backdrop-blur-xl transition-all duration-300 lg:bottom-[82px] lg:left-4 lg:top-auto lg:gap-1 ${
+          controlsVisible
+            ? 'pointer-events-auto scale-100 opacity-100'
+            : 'pointer-events-none scale-95 opacity-0'
+        }`}
+      >
         <button
           type="button"
           onClick={() => adjustZoom(-0.12)}

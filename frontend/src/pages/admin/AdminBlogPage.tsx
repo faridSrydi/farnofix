@@ -172,53 +172,65 @@ export default function AdminBlogPage() {
           {tr('No blog posts yet. Click New Article to publish one.', 'Belum ada artikel blog. Klik Artikel Baru untuk membuat.')}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-3">
           {posts.map((p) => (
             <div key={p.id} className="card flex flex-col justify-between overflow-hidden">
               <div>
-                <div className="relative aspect-[16/9] bg-slate-100">
+                <div className="relative aspect-[16/10] bg-slate-100 sm:aspect-[16/9]">
                   {p.coverImage ? (
                     <img src={p.coverImage} alt={p.title} className="h-full w-full object-cover" />
                   ) : (
                     <div className="grid h-full w-full place-items-center text-slate-400">
-                      <BookOpen className="h-8 w-8" />
+                      <BookOpen className="h-6 w-6 sm:h-8 sm:w-8" />
                     </div>
                   )}
-                  <div className="absolute left-3 top-3 flex gap-1.5">
-                    <Badge tone="blue">{p.category}</Badge>
-                    {p.featured && <Badge tone="amber">Featured</Badge>}
+                  <div className="absolute left-2 top-2 flex flex-wrap gap-1 sm:left-3 sm:top-3 sm:gap-1.5">
+                    <Badge tone="blue" className="!px-1.5 !py-0.5 !text-[10px] sm:!px-2 sm:!text-[11px]">{p.category}</Badge>
+                    {p.featured && (
+                      <Badge tone="amber" className="hidden sm:inline-flex">
+                        Featured
+                      </Badge>
+                    )}
                   </div>
                 </div>
-                <div className="p-4">
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-                    <span>{formatDate(p.publishedAt.slice(0, 10))}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="h-3.5 w-3.5" /> {formatNumber(p.views)}
+                <div className="p-2.5 sm:p-4">
+                  <div className="flex items-center justify-between gap-1 text-[10px] text-slate-400 sm:gap-2 sm:text-xs">
+                    <span className="truncate">{formatDate(p.publishedAt.slice(0, 10))}</span>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 sm:gap-1">
+                      <Eye className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> {formatNumber(p.views)}
                     </span>
                   </div>
-                  <h3 className="mt-1.5 line-clamp-2 text-sm font-bold text-slate-900">{p.title}</h3>
-                  <p className="mt-1 line-clamp-2 text-xs text-slate-500">{p.excerpt}</p>
+                  <h3 className="mt-1 line-clamp-2 text-xs font-bold leading-snug text-slate-900 sm:mt-1.5 sm:text-sm">
+                    {p.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-2 text-[11px] text-slate-500 sm:text-xs">{p.excerpt}</p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-100 px-2.5 py-2 sm:flex-nowrap sm:gap-2 sm:px-4 sm:py-3">
+                <div className="flex items-center gap-1.5 sm:gap-2">
                   <Switch checked={p.published} onChange={() => void handleToggle(p.id)} />
-                  <span className="text-xs font-medium text-slate-600">
+                  <span className="hidden text-xs font-medium text-slate-600 sm:inline">
                     {p.published ? tr('Published', 'Terbit') : 'Draft'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button size="sm" variant="outline" icon={Pencil} onClick={() => openEdit(p)}>
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={Pencil}
+                    className="!h-7 !px-2 !text-[11px] sm:!h-8 sm:!px-3 sm:!text-xs"
+                    onClick={() => openEdit(p)}
+                  >
                     {tr('Edit', 'Edit')}
                   </Button>
                   <button
                     type="button"
                     onClick={() => void handleDelete(p.id)}
                     aria-label={tr('Delete', 'Hapus')}
-                    className="grid h-8 w-8 place-items-center rounded-lg border border-rose-200 text-rose-600 transition hover:bg-rose-50"
+                    className="grid h-7 w-7 place-items-center rounded-lg border border-rose-200 text-rose-600 transition hover:bg-rose-50 sm:h-8 sm:w-8"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </button>
                 </div>
               </div>
