@@ -755,33 +755,48 @@ const SEED_STOREFRONT: &[SeedStorefront] = &[
 ];
 
 pub async fn seed_storefront_if_empty(pool: &PgPool) -> anyhow::Result<()> {
-    let existing: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM storefront_assets")
+    // Check per-section so pre-seeded creator_insight / creator_testimonial rows
+    // from migration 0004 never block promo_banner, screen_movie, featured_city,
+    // or payment_method from being seeded.
+    let sections = ["promo_banner", "screen_movie", "featured_city", "payment_method"];
+    let mut inserted_sections = 0usize;
+
+    for section in sections {
+        let existing: (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM storefront_assets WHERE section = $1",
+        )
+        .bind(section)
         .fetch_one(pool)
         .await?;
-    if existing.0 > 0 {
-        return Ok(());
+        if existing.0 > 0 {
+            continue;
+        }
+
+        for item in SEED_STOREFRONT.iter().filter(|i| i.section == section) {
+            let meta: serde_json::Value = serde_json::from_str(item.meta_json)?;
+            sqlx::query(
+                "INSERT INTO storefront_assets
+                    (id, section, title, subtitle, image_url, mobile_url, link_url, meta, sort_order, active)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE)
+                 ON CONFLICT (id) DO NOTHING",
+            )
+            .bind(item.id)
+            .bind(item.section)
+            .bind(item.title)
+            .bind(item.subtitle)
+            .bind(item.image_url)
+            .bind(item.mobile_url)
+            .bind(item.link_url)
+            .bind(&meta)
+            .bind(item.sort_order)
+            .execute(pool)
+            .await?;
+        }
+        inserted_sections += 1;
     }
 
-    tracing::info!(count = SEED_STOREFRONT.len(), "seeding event_db.storefront_assets");
-    for item in SEED_STOREFRONT {
-        let meta: serde_json::Value = serde_json::from_str(item.meta_json)?;
-        sqlx::query(
-            "INSERT INTO storefront_assets
-                (id, section, title, subtitle, image_url, mobile_url, link_url, meta, sort_order, active)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE)
-             ON CONFLICT (id) DO NOTHING",
-        )
-        .bind(item.id)
-        .bind(item.section)
-        .bind(item.title)
-        .bind(item.subtitle)
-        .bind(item.image_url)
-        .bind(item.mobile_url)
-        .bind(item.link_url)
-        .bind(&meta)
-        .bind(item.sort_order)
-        .execute(pool)
-        .await?;
+    if inserted_sections > 0 {
+        tracing::info!(inserted_sections, "seeded missing event_db.storefront_assets sections");
     }
     Ok(())
 }

@@ -124,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
         pool: pool.clone(),
         redis,
     };
+    state.invalidate_storefront_cache().await;
 
     // Background workers: Transactional Outbox relay & RabbitMQ sold-sync consumer
     let publisher = Publisher::new(rmq_url.clone());

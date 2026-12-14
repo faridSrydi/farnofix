@@ -74,6 +74,7 @@ export function ScreenCarousel({ movies, isEn }: { movies: ScreenMovie[]; isEn: 
               src={m.image}
               alt={m.title}
               loading="lazy"
+              referrerPolicy="no-referrer"
               className="h-full w-full object-cover object-center"
             />
           </Link>
@@ -108,6 +109,7 @@ export function ScreenCarousel({ movies, isEn }: { movies: ScreenMovie[]; isEn: 
                 alt={m.title}
                 loading="lazy"
                 draggable={false}
+                referrerPolicy="no-referrer"
                 className="block h-full w-full object-cover object-center transition-[transform,filter] duration-500 ease-out group-hover:-translate-y-0.5 group-hover:scale-[1.03] group-hover:brightness-105 group-hover:contrast-[1.03]"
               />
               <span
