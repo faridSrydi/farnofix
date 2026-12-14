@@ -248,15 +248,15 @@ export default function EventDetail() {
 
           <div className="mt-3.5 space-y-2.5 text-sm text-slate-600">
             <p className="flex items-start gap-2.5">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#11224E]" />
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#152955]" />
               <span>{event.venue}, {event.city}</span>
             </p>
             <p className="flex items-start gap-2.5">
-              <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#11224E]" />
+              <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#152955]" />
               <span>{dateLine}</span>
             </p>
             <p className="flex items-start gap-2.5">
-              <LayoutGrid className="mt-0.5 h-4 w-4 shrink-0 text-[#11224E]" />
+              <LayoutGrid className="mt-0.5 h-4 w-4 shrink-0 text-[#152955]" />
               <span>
                 {label}
                 {event.featured ? ` • ${tr('Featured', 'Pilihan')}` : ''}
@@ -489,7 +489,7 @@ export default function EventDetail() {
                     {tr('Event Highlights', 'Info Singkat')}
                   </p>
                   <p className="flex items-center gap-2 text-xs text-slate-700 sm:text-sm">
-                    <Users className="h-4 w-4 shrink-0 text-brand-600" />
+                    <Users className="h-4 w-4 shrink-0 text-[#152955]" />
                     <span>
                       {tr('Total capacity:', 'Kapasitas total:')}{' '}
                       <strong>{formatNumber(event.tickets.reduce((s, t) => s + t.quota, 0))}</strong>{' '}
@@ -497,13 +497,13 @@ export default function EventDetail() {
                     </span>
                   </p>
                   <p className="flex items-center gap-2 text-xs text-slate-700 sm:text-sm">
-                    <Ticket className="h-4 w-4 shrink-0 text-brand-600" />
+                    <Ticket className="h-4 w-4 shrink-0 text-[#152955]" />
                     <span>
                       <strong>{formatNumber(totalSold(event))}</strong> {tr('tickets sold so far', 'tiket sudah terjual')}
                     </span>
                   </p>
                   <p className="flex items-center gap-2 text-xs text-slate-700 sm:text-sm">
-                    <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-[#152955]" />
                     <span>{tr('Instant QR E-Ticket verification', 'E-Ticket QR instan & terverifikasi')}</span>
                   </p>
                 </div>
@@ -552,7 +552,7 @@ export default function EventDetail() {
                     </p>
                   </div>
                   <ChevronUp
-                    className={`h-5 w-5 shrink-0 text-brand-600 transition-transform duration-200 ${
+                    className={`h-5 w-5 shrink-0 text-[#152955] transition-transform duration-200 ${
                       ticketsOpen ? 'rotate-0' : 'rotate-180'
                     }`}
                   />
@@ -635,7 +635,7 @@ export default function EventDetail() {
                                   <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
                                     {t.perks.map((perk) => (
                                       <li key={perk} className="flex items-center gap-1">
-                                        <Check className="h-3 w-3 shrink-0 text-brand-600" />
+                                        <Check className="h-3 w-3 shrink-0 text-[#152955]" />
                                         <span>{perk}</span>
                                       </li>
                                     ))}
@@ -810,15 +810,15 @@ export default function EventDetail() {
                       </h2>
                       <div className="mt-3 space-y-2 text-[13px] text-slate-600">
                         <p className="flex items-start gap-2.5">
-                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#11224E]" />
+                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#152955]" />
                           <span>{event.venue}, {event.city}</span>
                         </p>
                         <p className="flex items-start gap-2.5">
-                          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#11224E]" />
+                          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#152955]" />
                           <span>{dateLine}</span>
                         </p>
                         <p className="flex items-start gap-2.5">
-                          <LayoutGrid className="mt-0.5 h-4 w-4 shrink-0 text-[#11224E]" />
+                          <LayoutGrid className="mt-0.5 h-4 w-4 shrink-0 text-[#152955]" />
                           <span>
                             {label}
                             {event.featured ? ` • ${tr('Featured', 'Pilihan')}` : ''}
