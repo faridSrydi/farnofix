@@ -945,16 +945,16 @@ export default function Checkout() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {step > 0 && (
-              <Button type="button" variant="outline" size="sm" className="!rounded-xl" onClick={() => setStep((s) => s - 1)}>
+              <Button type="button" variant="outline" size="md" className="!h-11 !rounded-xl !px-4 text-sm font-semibold" onClick={() => setStep((s) => s - 1)}>
                 {tr('Back', 'Kembali')}
               </Button>
             )}
             {step < STEPS.length - 1 ? (
-              <Button type="button" size="sm" className="!rounded-xl px-5" onClick={next}>
+              <Button type="button" size="md" className="!h-11 !rounded-xl !px-6 text-sm font-bold" onClick={next}>
                 {tr('Continue', 'Lanjut')}
               </Button>
             ) : (
-              <Button type="submit" form="checkout-form" size="sm" className="!rounded-xl px-4" loading={processing} icon={ShieldCheck}>
+              <Button type="submit" form="checkout-form" size="md" className="!h-11 !rounded-xl !px-5 text-sm font-bold" loading={processing} icon={ShieldCheck}>
                 {processing ? tr('Processing...', 'Proses...') : tr('Pay', 'Bayar')}
               </Button>
             )}
