@@ -114,12 +114,34 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   },
 );
 
-export function Field({ label, error, hint, children, htmlFor }: { label: string; error?: string; hint?: string; children: ReactNode; htmlFor?: string }) {
+export function Field({
+  label,
+  error,
+  errorKey,
+  hint,
+  children,
+  htmlFor,
+  fieldName,
+}: {
+  label: string;
+  error?: string;
+  errorKey?: number;
+  hint?: string;
+  children: ReactNode;
+  htmlFor?: string;
+  fieldName?: string;
+}) {
   return (
-    <div>
+    <div data-field={fieldName}>
       <label htmlFor={htmlFor} className="label">{label}</label>
       {children}
-      {error ? <p className="mt-1.5 text-xs font-medium text-rose-600">{error}</p> : hint ? <p className="mt-1.5 text-xs text-slate-500">{hint}</p> : null}
+      {error ? (
+        <p key={errorKey} className="animate-error-shake mt-1.5 text-xs font-medium text-rose-600">
+          {error}
+        </p>
+      ) : hint ? (
+        <p className="mt-1.5 text-xs text-slate-500">{hint}</p>
+      ) : null}
     </div>
   );
 }

@@ -91,6 +91,7 @@ export default function Checkout() {
   const [voucherError, setVoucherError] = useState('');
   const [voucherInput, setVoucherInput] = useState('');
   const [checkingVoucher, setCheckingVoucher] = useState(false);
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
   const idempotencyKeyRef = useRef<string>(newIdempotencyKey('ord'));
 
   // Live countdown timer & webhook settlement polling during 2-step pending payment hold
@@ -135,7 +136,7 @@ export default function Checkout() {
   }, [pendingTx, apiOnline, placeOrder, notify, tr]);
 
   const initialQty = Math.min(Math.max(Number(params.get('qty')) || 1, 1), 10);
-  const { register, handleSubmit, trigger, watch, getValues, setValue, formState: { errors } } = useForm<FormValues>({
+  const { register, handleSubmit, trigger, watch, getValues, setValue, getFieldState, formState: { errors } } = useForm<FormValues>({
     defaultValues: {
       ticketId: params.get('ticket') ?? sellable[0]?.id ?? '',
       qty: initialQty,
@@ -147,6 +148,26 @@ export default function Checkout() {
       agree: false,
     },
   });
+
+  const hasMountedStepRef = useRef(false);
+  const hasPendingTx = Boolean(pendingTx);
+  const hasOrder = Boolean(order);
+
+  // Auto-scroll ke atas saat berpindah langkah checkout / masuk ke tampilan pembayaran & konfirmasi
+  useEffect(() => {
+    if (!hasMountedStepRef.current) {
+      hasMountedStepRef.current = true;
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [step, hasPendingTx, hasOrder]);
 
   if (!hydrated && !event) {
     return <CheckoutSkeleton />;
@@ -179,13 +200,41 @@ export default function Checkout() {
   const fee = subtotal > 0 ? qty * serviceFeePerTicket : 0;
   const total = Math.max(subtotal - discount, 0) + fee;
 
+  const focusFirstInvalidField = (fields: (keyof FormValues)[]) => {
+    setErrorShakeKey((k) => k + 1);
+    if (typeof window === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      const firstInvalid = fields.find((name) => getFieldState(name).invalid) ?? fields[0];
+      if (!firstInvalid) return;
+      const target =
+        document.querySelector<HTMLElement>(`[data-field="${firstInvalid}"]`) ??
+        document.querySelector<HTMLElement>(`[name="${firstInvalid}"]`);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const focusable = target.matches('input, select, textarea')
+        ? target
+        : target.querySelector<HTMLElement>('input:not([type="radio"]):not([type="checkbox"]), select, textarea');
+      if (focusable) {
+        window.setTimeout(() => {
+          focusable.focus({ preventScroll: true });
+        }, 320);
+      }
+    });
+  };
+
   const next = async () => {
-    const ok = await trigger(FIELDS_PER_STEP[step]);
+    const stepFields = FIELDS_PER_STEP[step];
+    const ok = await trigger(stepFields);
     if (ok) {
       if (step === 1) {
         saveBuyerPhone(getValues('buyerPhone'));
       }
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    } else {
+      focusFirstInvalidField(stepFields);
     }
   };
 
@@ -568,7 +617,12 @@ export default function Checkout() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
-        <form id="checkout-form" onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-7 xl:col-span-8" noValidate>
+        <form
+          id="checkout-form"
+          onSubmit={handleSubmit(onSubmit, () => focusFirstInvalidField(FIELDS_PER_STEP[step]))}
+          className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-7 xl:col-span-8"
+          noValidate
+        >
           <div className="card p-4 sm:p-6">
             {/* Progress ringkas khusus mobile agar tidak melebar keluar layar */}
             <div className="sm:hidden">
@@ -597,7 +651,7 @@ export default function Checkout() {
                       <AnimatedCheckoutIcon name="ticket" className="h-6 w-6" />
                       <span>{tr('1. Select ticket category & quantity', '1. Pilih kategori dan jumlah tiket')}</span>
                     </h2>
-                    <div className="space-y-2.5">
+                    <div data-field="ticketId" className="space-y-2.5">
                       {event.tickets.map((t) => {
                         const left = Math.max(t.quota - t.sold, 0);
                         const disabled = !t.active || left === 0 || event.status === 'completed';
@@ -615,8 +669,8 @@ export default function Checkout() {
                         );
                       })}
                     </div>
-                    {errors.ticketId && <p className="text-xs font-medium text-rose-600">{errors.ticketId.message}</p>}
-                    <Field label={tr('Ticket quantity', 'Jumlah tiket')} error={errors.qty?.message} hint={tr(`Maximum ${maxQty} tickets for this tier`, `Maksimal ${maxQty} tiket untuk kategori ini`)}>
+                    {errors.ticketId && <p key={`ticket-${errorShakeKey}`} className="animate-error-shake text-xs font-medium text-rose-600">{errors.ticketId.message}</p>}
+                    <Field fieldName="qty" label={tr('Ticket quantity', 'Jumlah tiket')} error={errors.qty?.message} errorKey={errorShakeKey} hint={tr(`Maximum ${maxQty} tickets for this tier`, `Maksimal ${maxQty} tiket untuk kategori ini`)}>
                       <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-1">
                         <button
                           type="button"
@@ -660,13 +714,13 @@ export default function Checkout() {
                       <AnimatedCheckoutIcon name="buyer" className="h-6 w-6" />
                       <span>{tr('2. Buyer details', '2. Data pembeli')}</span>
                     </h2>
-                    <Field label={tr('Full name', 'Nama lengkap')} error={errors.buyerName?.message}>
+                    <Field fieldName="buyerName" label={tr('Full name', 'Nama lengkap')} error={errors.buyerName?.message} errorKey={errorShakeKey}>
                       <Input hasError={!!errors.buyerName} placeholder={tr('As shown on ID', 'Sesuai identitas')} {...register('buyerName', { required: tr('Name is required', 'Nama wajib diisi'), minLength: { value: 3, message: tr('Minimum 3 characters', 'Minimal 3 karakter') } })} />
                     </Field>
-                    <Field label="Email" error={errors.buyerEmail?.message} hint={tr('Your e-ticket will be sent to this email', 'E-ticket akan dikirim ke email ini')}>
+                    <Field fieldName="buyerEmail" label="Email" error={errors.buyerEmail?.message} errorKey={errorShakeKey} hint={tr('Your e-ticket will be sent to this email', 'E-ticket akan dikirim ke email ini')}>
                       <Input type="email" hasError={!!errors.buyerEmail} placeholder="name@email.com" {...register('buyerEmail', { required: tr('Email is required', 'Email wajib diisi'), pattern: { value: /^\S+@\S+\.\S+$/, message: tr('Invalid email format', 'Format email tidak valid') } })} />
                     </Field>
-                    <Field label={tr('WhatsApp number', 'Nomor WhatsApp')} error={errors.buyerPhone?.message}>
+                    <Field fieldName="buyerPhone" label={tr('WhatsApp number', 'Nomor WhatsApp')} error={errors.buyerPhone?.message} errorKey={errorShakeKey}>
                       <Input inputMode="tel" hasError={!!errors.buyerPhone} placeholder="08xxxxxxxxxx" {...register('buyerPhone', { required: tr('Phone number is required', 'Nomor telepon wajib diisi'), pattern: { value: /^(08|\+62)\d{8,12}$/, message: tr('Use format 08xxxxxxxxxx', 'Gunakan format 08xxxxxxxxxx') } })} />
                     </Field>
                   </div>
@@ -693,7 +747,7 @@ export default function Checkout() {
                       <AnimatedCheckoutIcon name="payment" className="h-6 w-6" />
                       <span>{tr('4. Payment method', '4. Pembayaran')}</span>
                     </h2>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div data-field="method" className="grid gap-3 sm:grid-cols-2">
                       {METHODS.map((m) => {
                         const Icon = m.icon;
                         const checked = method === m.id;
@@ -777,11 +831,13 @@ export default function Checkout() {
                       </div>
                     </div>
 
-                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/50 p-3.5 text-xs leading-relaxed text-slate-600 transition hover:border-brand-300 hover:bg-brand-50/30 sm:p-4 sm:text-sm">
-                      <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 rounded accent-brand-700" {...register('agree', { validate: (v) => v || tr('Please accept the terms & conditions', 'Setujui syarat dan ketentuan') })} />
-                      <span>{tr('I agree to Farnovix ticket purchase terms & conditions and privacy policy.', 'Saya menyetujui syarat dan ketentuan pembelian tiket serta kebijakan privasi Farnovix.')}</span>
-                    </label>
-                    {errors.agree && <p className="text-xs font-medium text-rose-600">{errors.agree.message}</p>}
+                    <div data-field="agree" className="space-y-1.5">
+                      <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-xs leading-relaxed text-slate-600 transition sm:p-4 sm:text-sm ${errors.agree ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200/90 bg-slate-50/50 hover:border-brand-300 hover:bg-brand-50/30'}`}>
+                        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 rounded accent-brand-700" {...register('agree', { validate: (v) => v || tr('Please accept the terms & conditions', 'Setujui syarat dan ketentuan') })} />
+                        <span>{tr('I agree to Farnovix ticket purchase terms & conditions and privacy policy.', 'Saya menyetujui syarat dan ketentuan pembelian tiket serta kebijakan privasi Farnovix.')}</span>
+                      </label>
+                      {errors.agree && <p key={`agree-${errorShakeKey}`} className="animate-error-shake text-xs font-medium text-rose-600">{errors.agree.message}</p>}
+                    </div>
                   </div>
                 )}
               </motion.div>

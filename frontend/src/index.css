@@ -99,6 +99,28 @@
   }
 }
 
+@keyframes error-shake-soft {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-2.5px);
+  }
+  80% {
+    transform: translateX(2.5px);
+  }
+}
+
+.animate-error-shake {
+  animation: error-shake-soft 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
 .animate-creator-marquee {
   animation: creator-marquee 26s linear infinite;
 }
@@ -129,7 +151,8 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton::after,
   .animate-creator-marquee,
-  .animate-qr-scanline {
+  .animate-qr-scanline,
+  .animate-error-shake {
     animation: none;
   }
   .skeleton::after {
